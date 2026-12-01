@@ -6677,7 +6677,8 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     function barva(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; return STR_BARVY[h % STR_BARVY.length]; }
     function jmeno(n) { return String(n).replace(/\.[^.]+$/, ""); }
     function fmtS(x) { x = Math.max(0, x); var m = Math.floor(x / 60), r = (x - m * 60).toFixed(1); if (r >= 60) { m++; r = "0.0"; } return m + ":" + (r < 10 ? "0" : "") + r; }
-    function snap() { hist.push(JSON.stringify(proj)); if (hist.length > 80) hist.shift(); }
+    var vpred = [];
+    function snap() { hist.push(JSON.stringify(proj)); if (hist.length > 80) hist.shift(); vpred = []; }
     function zmena() { kresli(); ulozPozdeji(); }
     function ulozPozdeji() { clearTimeout(ulozT); ulozT = setTimeout(function () { saveShow(show, { strih: clone(proj) }).catch(function () {}); }, 1200); }
     function ctxA() { if (!ctx) { try { ctx = new AC({ sampleRate: 44100 }); } catch (e) { ctx = new AC(); } } return ctx; }
@@ -6755,7 +6756,12 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
       for (var i = 1; i < ks.length; i++) { var spoj = ks[i].z === ks[i - 1].z && Math.abs(ks[i].od - (ks[i - 1].od + ks[i - 1].d)) < 0.05; ks[i].t = Math.round((konecKlipu(ks[i - 1]) + (spoj ? 0 : g)) * 100) / 100; }
       stav(g ? "Mezi skladbami je teď " + g + " s ticha." : "Skladby jdou těsně za sebou."); zmena();
     }
-    function zpetKrok() { if (!hist.length) return; proj = JSON.parse(hist.pop()); if (sel && !klip(sel)) sel = null; zmena(); }
+    function zpetKrok() { if (!hist.length) return; vpred.push(JSON.stringify(proj)); proj = JSON.parse(hist.pop()); if (sel && !klip(sel)) sel = null; zmena(); }
+    function znovu() { if (!vpred.length) return; hist.push(JSON.stringify(proj)); proj = JSON.parse(vpred.pop()); if (sel && !klip(sel)) sel = null; zmena(); }
+    function duplikuj() {   // copy right after the clip on the same track (Ctrl+D)
+      var r = sel && klip(sel); if (!r) return; snap();
+      var n = JSON.parse(JSON.stringify(r.k)); n.id = nid(); n.t = Math.round(konecKlipu(r.k) * 100) / 100; r.s.klipy.push(n); sel = n.id; zmena();
+    }
 
     // ----- sound: live playback and offline render use the same gain envelope -----
     function obalka(g, k, base, T0, s0) {
@@ -6879,7 +6885,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
         '<div class="str-wrap"><div class="str-hds"><div class="str-rh"></div>' + hds + '</div><div class="str-scroll"><div class="str-in" style="width:' + W + 'px"><div class="str-ruler">' + rr.join("") + '</div>' + lanes + '<div class="str-ph"></div>' +
         (nic ? '<div class="str-empty">Přidej skladby tlačítkem „+ Přidat skladbu“. Podkres a hlas přidáš tlačítkem + u stopy vlevo.</div>' : '') + '</div></div></div>' +
         insp +
-        '<p class="note" style="margin-top:8px">Mezerník = přehrát/stop, Delete = smazat klip, Ctrl+Z = zpět. Kliknutím do osy postavíš čáru přehrávání. Světla se řídí jen stopou Skladby, podkres a hlas rozbor beatů nepletou.</p>' +
+        '<p class="note" style="margin-top:8px">Zkratky jako v Audacity: mezerník = přehrát/stop, Delete = smazat klip, Ctrl+I = rozdělit, Ctrl+D = zdvojit, Ctrl+Z / Ctrl+Y = zpět / znovu, Ctrl+1 / Ctrl+3 = přiblížit / oddálit, Ctrl+F = celé, Home / End = začátek / konec. Kliknutím do osy postavíš čáru přehrávání. Světla se řídí jen stopou Skladby, podkres a hlas rozbor beatů nepletou.</p>' +
         '<div class="str-st note" style="display:none"></div>' +
         '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="btn primary big str-go"' + (nic ? ' disabled' : '') + '>Hotovo, rozebrat pro světla</button><button type="button" class="btn str-wav"' + (nic ? ' disabled' : '') + '>Stáhnout WAV</button>' +
         (opt.zpet ? '<button type="button" class="btn str-back">Jednoduchý výběr skladeb</button>' : '') + '</div>' +
@@ -6973,7 +6979,14 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
       var t = e.target && e.target.tagName; if (/INPUT|SELECT|TEXTAREA/.test(t || "") && e.target.type !== "range") return;
       if (e.code === "Space") { e.preventDefault(); hrej(); }
       else if ((e.key === "Delete" || e.key === "Backspace") && sel) { e.preventDefault(); smaz(); }
-      else if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); zpetKrok(); }
+      else if ((e.ctrlKey || e.metaKey) && (e.code === "KeyZ" || e.code === "KeyY")) { e.preventDefault(); if (e.code === "KeyY" || e.shiftKey) znovu(); else zpetKrok(); }
+      // Audacity shortcuts: Ctrl+I split, Ctrl+D duplicate, Ctrl+1 / Ctrl+3 zoom in / out, Ctrl+F fit, Home / End
+      else if ((e.ctrlKey || e.metaKey) && e.code === "KeyI") { e.preventDefault(); rozdel(); }
+      else if ((e.ctrlKey || e.metaKey) && e.code === "KeyD") { e.preventDefault(); duplikuj(); }
+      else if ((e.ctrlKey || e.metaKey) && e.code === "Digit1") { e.preventDefault(); zoom(1.6); }
+      else if ((e.ctrlKey || e.metaKey) && e.code === "Digit3") { e.preventDefault(); zoom(1 / 1.6); }
+      else if ((e.ctrlKey || e.metaKey) && e.code === "KeyF") { e.preventDefault(); priblizVse(); }
+      else if (e.key === "Home" || e.key === "End") { e.preventDefault(); var hr = !!hraje; if (hr) zastav(); ph = e.key === "Home" ? 0 : celkem(); if (hr) hrej(); pohniHlavou(true); }
     }
     function konec() { zastav(); document.removeEventListener("keydown", klavesy); window.removeEventListener("hashchange", konec); window.removeEventListener("resize", naResize); }
     var resT = null; function naResize() { clearTimeout(resT); resT = setTimeout(function () { if (root && document.body.contains(root)) kresli(); else konec(); }, 150); }
