@@ -7575,6 +7575,31 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     // the bubble greets on each screen, then fades so it doesn't cover content
     var rec = $("glowy-rec"); rec.style.opacity = "1"; clearTimeout(glowyFab.t); glowyFab.t = setTimeout(function () { if (pan.hidden) rec.style.opacity = "0"; }, 6000);
   }
+  // AI answers can't hear the music: moods with hits on beats vs. calm ones, bar length of a part, and how much the lights move with the drums
+  function maBeaty(e) { var E = (G.recept.emoce || {})[e] || {}; return E.zive ? +E.zive.bici > 0 : +E.hit > 0; }
+  function taktS(show, x) {   // length of one bar in this part (seconds)
+    var r = G.rozbor[show.id], ps = r && (r.pisne.filter(function (q) { return q.cislo === x.p.pisen; })[0] || r.pisne[0]), d = [];
+    if (ps) for (var i = 1; i < ps.b.length; i++) if (ps.b[i - 1] >= x.a && ps.b[i] < x.b) d.push(ps.b[i] - ps.b[i - 1]);
+    d.sort(function (a, b) { return a - b; }); return (d.length ? d[d.length >> 1] : 0.5) * taktCasti(show, x);
+  }
+  function planProShow(sh) {   // like getPlan, for a changed copy of the show (not cached)
+    try { var inp = buildInput(sh);
+      return REMOTE ? K.zavolej(Object.assign({ akce: "nahled" }, serverData(inp))).then(function (j) { return { plan: j.plan, rep: j.rep, sauna: inp.sauna }; }) : Promise.resolve(C.vyrob(inp));
+    } catch (e) { return Promise.reject(e); }
+  }
+  // share of drum beats in each part where some light visibly changes right on the beat (0..100, null = no drums there)
+  function naBeatCasti(show, res) {
+    var r = G.rozbor[show.id], sauna = res.sauna, mod = sauna.modely || {}, rgb = {};
+    var ix = function (model) { if (!rgb[model]) { var k = ((mod[model] || {}).kanaly) || ["red", "green", "blue"]; rgb[model] = ["red", "green", "blue"].map(function (n) { return k.indexOf(n); }); } return rgb[model]; };
+    return partsT(show).map(function (x) {
+      var ps = r.pisne.filter(function (q) { return q.cislo === x.p.pisen; })[0] || r.pisne[0], n = 0, ok = 0, all = 0;
+      ps.b.forEach(function (t, i) { if (t < x.a || t >= x.b) return; all++; if (!ps.drums[i]) return; n++;
+        var A = C.stavV(res.plan, sauna, t - 0.08), B = C.stavV(res.plan, sauna, t + 0.06), hit = false;
+        Object.keys(B).forEach(function (id) { if (hit || !A[id]) return; var q = ix(B[id].model), d = 0; q.forEach(function (c) { if (c >= 0) d += Math.abs((B[id].v[c] || 0) - (A[id].v[c] || 0)); }); var sa = 0, sb = 0; q.forEach(function (c) { if (c >= 0) { sa += A[id].v[c] || 0; sb += B[id].v[c] || 0; } }); if (d > Math.max(12, 0.2 * Math.max(sa, sb))) hit = true; });
+        if (hit) ok++; });
+      return n >= 8 && n >= all * 0.5 ? Math.round(100 * ok / n) : null;
+    });
+  }
   function aiTab(body, show) {
     var st = { navrhy: null, busy: false, ctl: null }, ulozT = null;
     body.innerHTML = '<div class="grid"><div class="col-main"><section class="card"><div class="row between" style="flex-wrap:wrap;gap:8px"><h2>AI návrh nálad</h2></div>' +
@@ -7632,25 +7657,53 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
       var out = $("ai-out"); if (!st.navrhy) { out.innerHTML = ""; return; }
       var pt = partsT(show);
       if (!st.navrhy.length) { out.innerHTML = '<div class="okbox">AI by nic neměnila. Nálady sedí k hudbě i příběhu.</div>'; return; }
-      var open = st.navrhy.filter(function (n) { return !n.hotovo; }).length;
-      out.innerHTML = '<div class="row between"><h2>' + st.navrhy.length + (st.navrhy.length === 1 ? ' návrh' : st.navrhy.length < 5 ? ' návrhy' : ' návrhů') + '</h2>' + (open ? '<button class="btn" id="ai-all">Přijmout všechny zbývající (' + open + ')</button>' : '') + '</div>' +
+      var open = st.navrhy.filter(function (n) { return !n.hotovo && !n.varovani; }).length, var0 = st.navrhy.filter(function (n) { return !n.hotovo && n.varovani; }).length, sv = st.srov;
+      var vw = function (n) { return n.varovani && !n.hotovo ? '<p class="note" style="color:#f5b94a;margin:4px 0 0">⚠ ' + esc(n.varovani) + '</p>' : ''; };
+      out.innerHTML = '<div class="row between"><h2>' + st.navrhy.length + (st.navrhy.length === 1 ? ' návrh' : st.navrhy.length < 5 ? ' návrhy' : ' návrhů') + '</h2>' + (open ? '<button class="btn" id="ai-all">Přijmout všechny zbývající' + (var0 ? ' bez varování' : '') + ' (' + open + ')</button>' : '') + '</div>' +
+        (sv && sv.bezi ? '<p class="note">Kontroluji, jestli návrhy nezhorší soulad s hudbou…</p>' : sv && sv.s0 != null ? '<p class="note">Soulad s hudbou: teď ' + sv.s0 + ' %, se všemi návrhy ' + sv.s1 + ' %.' + (var0 ? ' Návrhy s ⚠ by světla od hudby odtrhly, přijmi je jen když to tak chceš.' : '') + '</p>' : '') +
         st.navrhy.map(function (n, k) {
           if (n.moment) {
             return '<div class="prop' + (n.hotovo ? " done" : "") + '"><div class="row between"><span class="sub" style="font-family:var(--f-num)">' + mmss1(n.moment.t) + ' · moment</span>' + (n.hotovo ? '<span class="badge' + (n.hotovo === "ano" ? " ok" : "") + '">' + (n.hotovo === "ano" ? "přidáno" : "necháno") + '</span>' : '') + '</div>' +
-              '<div class="row" style="gap:8px"><span class="dot" style="background:' + (n.moment.barva ? hex(G.recept.paleta[n.moment.barva]) : "#9AA0AE") + '"></span><b>' + esc(MOMENT_JMENA[n.moment.typ]) + '</b>' + (n.moment.delka ? '<span class="note">' + n.moment.delka + ' s</span>' : '') + (n.moment.barva ? '<span class="note">' + esc(G.recept.barvyJmena[n.moment.barva] || "") + '</span>' : '') + '</div><p class="note">' + esc(n.proc) + '</p>' +
+              '<div class="row" style="gap:8px"><span class="dot" style="background:' + (n.moment.barva ? hex(G.recept.paleta[n.moment.barva]) : "#9AA0AE") + '"></span><b>' + esc(MOMENT_JMENA[n.moment.typ]) + '</b>' + (n.moment.delka ? '<span class="note">' + n.moment.delka + ' s</span>' : '') + (n.moment.barva ? '<span class="note">' + esc(G.recept.barvyJmena[n.moment.barva] || "") + '</span>' : '') + '</div><p class="note">' + esc(n.proc) + '</p>' + vw(n) +
               (n.hotovo ? '' : '<div class="row"><button class="btn small primary" data-k="' + k + '" data-a="ano">Přidat</button><button class="btn small" data-k="' + k + '" data-a="ne">Nechat</button></div>') + '</div>';
           }
           var x = pt[n.cast]; if (!x) return "";
           var bj = function (b) { return '<span class="dot" style="background:' + hex(G.recept.paleta[b]) + '"></span>' + esc(G.recept.barvyJmena[b] || b); };
           var chg = (n.emoce !== x.p.emoce ? esc(emJm(x.p.emoce)) + ' → <b>' + esc(emJm(n.emoce)) + '</b>' : esc(emJm(x.p.emoce))) + (n.sila && n.sila !== +x.p.sila ? ' · síla ' + x.p.sila + ' → <b>' + n.sila + '</b>' : '') +
-            (n.pohyb ? ' · ' + esc((G.recept.pohyby || {})[n.pohyb] || n.pohyb) : '') + (n.stridani ? ' · střídání barev každé ' + n.stridani + ' s' + (n.stridaniBarvy ? ' (' + n.stridaniBarvy.map(function (c) { return (G.recept.barvyJmena || {})[c] || c; }).join(" → ") + ')' : '') : '') +
+            (n.pohyb ? ' · ' + esc((G.recept.pohyby || {})[n.pohyb] || n.pohyb) : '') + (n.stridani ? ' · střídání barev ' + (n.stridaniTakty ? (n.stridaniTakty === 1 ? 'každý takt' : 'každé ' + n.stridaniTakty + ' takty') : 'každé ' + n.stridani + ' s') + (n.stridaniBarvy ? ' (' + n.stridaniBarvy.map(function (c) { return (G.recept.barvyJmena || {})[c] || c; }).join(" → ") + ')' : '') : '') +
             ((n.scena && Object.keys(n.scena).length) ? '<br><span class="note">' + [["STENY", "stěny"], ["LAVICE", "lavice"], ["SPOTY", "spoty"], ["VODA", "voda"], ["KAMNA", "kamna"]].filter(function (g) { return n.scena[g[0]]; }).map(function (g) { return g[1] + ' ' + bj(n.scena[g[0]]); }).join(' · ') + '</span>' : '');
           return '<div class="prop' + (n.hotovo ? " done" : "") + '"><div class="row between"><span class="sub" style="font-family:var(--f-num)">' + mmss(x.a) + '–' + mmss(x.b) + ' · píseň ' + x.p.pisen + '</span>' + (n.hotovo ? '<span class="badge' + (n.hotovo === "ano" ? " ok" : "") + '">' + (n.hotovo === "ano" ? "přijato" : "necháno") + '</span>' : '') + '</div>' +
-            '<div class="row" style="gap:8px"><span class="dot" style="background:' + emColor(show, n.emoce, x.p.pisen) + '"></span><span>' + chg + '</span></div><p class="note">' + esc(n.proc) + '</p>' +
+            '<div class="row" style="gap:8px"><span class="dot" style="background:' + emColor(show, n.emoce, x.p.pisen) + '"></span><span>' + chg + '</span></div><p class="note">' + esc(n.proc) + (n.hlidano ? ' <i>(Náladu jsem nechal, v té části hrají bicí.)</i>' : '') + '</p>' + vw(n) +
             (n.hotovo ? '' : '<div class="row"><button class="btn small primary" data-k="' + k + '" data-a="ano">Přijmout</button><button class="btn small" data-k="' + k + '" data-a="ne">Nechat</button></div>') + '</div>';
         }).join("");
       on(out, "button[data-k]", "click", function (e, b) { decide(+b.dataset.k, b.dataset.a); });
-      if ($("ai-all")) $("ai-all").addEventListener("click", function () { st.navrhy.forEach(function (n, k) { if (!n.hotovo) decide(k, "ano", true); }); saveShow(show, { casti: show.casti }); ulozMomenty(); renderMomenty(); render(); });
+      if ($("ai-all")) $("ai-all").addEventListener("click", function () { st.navrhy.forEach(function (n, k) { if (!n.hotovo && !n.varovani) decide(k, "ano", true); }); saveShow(show, { casti: show.casti }); ulozMomenty(); renderMomenty(); render(); });
+    }
+    // before / after: the show with all proposals applied is generated once and compared with the current one,
+    // per part (how much the lights still move with the drums) and the whole "Soulad s hudbou" score; worse proposals get a warning
+    function porovnej() {
+      var nv = st.navrhy; if (!nv || !nv.length) return; st.srov = { bezi: true }; render();
+      var sh = clone(show), pt2 = partsT(sh), zvuky = [];
+      ((G.rozbor[show.id] || {}).pisne || []).forEach(function (p) { (p.zvuky || []).forEach(function (q) { zvuky.push(q); }); });
+      nv.forEach(function (n) {
+        if (n.moment) { sh.momenty = (sh.momenty || []).concat([n.moment]); return; }
+        var x = pt2[n.cast]; if (!x) return; x.p.emoce = n.emoce; if (n.sila) x.p.sila = n.sila;
+        if (n.scena && Object.keys(n.scena).length) x.p.skupiny = Object.assign({}, x.p.skupiny || {}, n.scena);
+        if (n.pohyb) x.p.pohyb = n.pohyb; if (n.stridani) { x.p.stridani = n.stridani; if (n.stridaniBarvy) x.p.stridaniBarvy = n.stridaniBarvy; }
+      });
+      // a long dark/still moment in the middle of drums (not on a measured sound) covers the beats
+      var KRYJE = { tma: 1, pauza: 1, zhasnuti: 1, prisvit: 1, naplneni: 1, tep_sili: 1, tep_dozniva: 1 }, r0 = G.rozbor[show.id];
+      nv.forEach(function (n) { if (!n.moment || !KRYJE[n.moment.typ]) return; var m = n.moment, d = m.delka || MOMENT_DELKA[m.typ] || 2, nd = 0, nb = 0;
+        if (zvuky.some(function (q) { return Math.abs(q.od - m.t) < 0.5; })) return;
+        r0.pisne.forEach(function (p) { p.b.forEach(function (t, i) { if (t >= m.t && t < m.t + d) { nb++; nd += p.drums[i] ? 1 : 0; } }); });
+        if (nb >= 4 && nd >= nb * 0.6) n.varovani = "V tu chvíli hrají bicí: moment na " + d + " s přebije světla na beat."; });
+      Promise.all([getPlan(show), planProShow(sh)]).then(function (rr) {
+        var p0 = naBeatCasti(show, rr[0]), p1 = naBeatCasti(sh, rr[1]), D = window.SvetlaDramaturg, s0 = null, s1 = null;
+        try { if (D) { s0 = D.hodnot(C, rr[0], G.rozbor[show.id], show).celkem; s1 = D.hodnot(C, rr[1], G.rozbor[show.id], sh).celkem; } } catch (e) {}
+        nv.forEach(function (n) { if (n.moment) return; var a = p0[n.cast], b = p1[n.cast];
+          if (a != null && b != null && a >= 30 && b < a - 25) n.varovani = "Po změně půjdou světla s beaty méně (" + a + " % → " + b + " % beatů s bicími)."; });
+        st.srov = { s0: s0, s1: s1 }; if (st.navrhy === nv) render();
+      }, function () { st.srov = null; if (st.navrhy === nv) render(); });
     }
     function decide(k, a, batch) {
       var n = st.navrhy[k]; n.hotovo = a;
@@ -7671,14 +7724,15 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
       if (!batch) render();
     }
     function zadani() {
-      var emos = Object.keys(G.recept.emoce).filter(function (e) { return e !== "UV" && e !== "Jen UV"; }), pt = partsT(show), scen = $("ai-prani").value.trim(), bary = Object.keys(G.recept.barvyJmena || {}).filter(function (b) { return b !== "OFF"; });
+      var sBeaty = maBeaty, emos = Object.keys(G.recept.emoce).filter(function (e) { return e !== "UV" && e !== "Jen UV"; }), pt = partsT(show), scen = $("ai-prani").value.trim(), bary = Object.keys(G.recept.barvyJmena || {}).filter(function (b) { return b !== "OFF"; });
       var data = pt.map(function (x) { var s = partStats(show, x); return { cast: x.i, od: mmss(x.a), do: mmss(x.b), pisen: x.p.pisen, emoce: x.p.emoce, sila: +x.p.sila || 0, slysim: x.p.slysim || "", svetlo: x.p.svetlo || "", tempo_bpm: s.bpm, takt: s.takt, bici_pct: s.bici, zpev_pct: s.zpev, nastroje_pct: s.nastroje, basa_pct: s.basa, dropu: s.dropy }; });
       return "Jsi světelný designér saunových ceremonií (saunový ceremoniál = aufguss se světlem a hudbou). Show: " + show.nazev + ". Skladby: " + show.pisne.map(function (p) { return p.cislo + ". " + p.nazev; }).join(", ") + ".\n" +
         "Každá část show má jednu náladu z tohoto seznamu (nic jiného nepoužívej):\n" + emos.map(function (e) { return "- " + e + ": " + emDesc(e).replace(/; každá skladba dostane vlastní barevnou variantu a pohyb podle hudby$/, ""); }).join("\n") +
         "\n\nNálada určuje jen energii a rytmus. BARVY urči ty: ke každé části napiš celou scénu jako v divadle, jednu jasnou barevnou myšlenku: steny, lavice, spoty, voda a kamna (kamna jen teplé: " + (G.recept.teple || []).join(", ") + "). Méně barev je víc: klidné scény klidně celé jednou barvou, silné scény nejvýš dvě barvy proti sobě (stěny proti středu). Bez pestrobarevného míchání. Barvy jen z: " + bary.join(", ") + " (OFF = zhasnuto, ale nikdy všechno). Bílá neexistuje." +
         "\nPříklady dobrých scén: mlha/noc = všude DBLUE, slabě (síla 1–2), voda OFF, kamna EMBER; kouzlo nebo postava = všude VIOLET, voda CYAN; vztek/síla = stěny RED proti středu VIOLET; let/svoboda = stěny BLUE, střed CYAN, voda BLUE; oheň/horko = stěny ORANGE, střed RED; návod/všední chvíle = stěny OFF nebo DBLUE, lavice AMBER. Nikdy nedávej proti sobě doplňkové barvy (modrá proti zlaté nebo oranžové, zelená proti růžové): v sauně se smíchají do bílé." +
-        "\nPohyb (pohyb) vyber z: " + Object.keys(G.recept.pohyby || {}).map(function (k) { return k + " (" + G.recept.pohyby[k] + ")"; }).join(", ") + ". Klidné scény stoji nebo dech, rychlé pohyby jen do silné hudby." +
-        "\nStřídání barev (stridani, sekundy): když autor chce, aby se světla v části pravidelně měnila (např. každé 4 s), napiš stridani:4 a stridani_barvy = 2–6 barev v pořadí (celá sauna vždy skočí na další barvu, na nejbližší takt). Jinak stridani nepiš." +
+        "\n\nBEATY A POHYB VYBÍRÁ APLIKACE SAMA: slyší hudbu a ví, kde hrají bicí, ty ne. Nálady s beaty (světla jdou s beaty): " + emos.filter(sBeaty).join(", ") + ". Nálady bez beatů (plynulé, klidné): " + emos.filter(function (e) { return !sBeaty(e); }).join(", ") + ". Do částí, kde hrají bicí (bici_pct 50 a víc), dávej jen nálady s beaty. Náladu bez beatů tam dej jen tehdy, když autor ve scénáři pro to místo výslovně chce klid, plynulost nebo stání, a pak k části napiš podle_scenare:true." +
+        "\nPohyb (pohyb) NEPIŠ, ten vybere aplikace podle hudby. Jen když autor ve scénáři pro to místo výslovně chce určitý pohyb, napiš ho (z: " + Object.keys(G.recept.pohyby || {}).map(function (k) { return k + " = " + G.recept.pohyby[k]; }).join(", ") + ") a k části podle_scenare:true." +
+        "\nStřídání barev (stridani_takty = 1, 2 nebo 4): jen když autor chce, aby se světla v části pravidelně měnila, napiš po kolika TAKTECH (ne sekundách; když autor píše sekundy, přepočti přes tempo_bpm: takt = 4 doby) a stridani_barvy = 2–6 barev v pořadí (celá sauna skočí na další barvu vždy na začátku taktu). Jinak stridani_takty nepiš." +
         "\n\nMomenty = krátké efekty na přesný čas, přes náladu části. Dávej je na důležitá místa příběhu (náraz, zvuk, něco se pokazí, kouzlo, postava se objeví, vypnutí/restart). Typy:\n" + Object.keys(MOMENT_POPIS).map(function (k) { return "- " + k + ": " + MOMENT_POPIS[k] + " (bez délky " + MOMENT_DELKA[k] + " s)"; }).join("\n") +
         "\nDélka momentu (delka, sekundy, nejvýš 20) = jak dlouho trvá zvuk nebo děj ve scénáři. Delší děj, kde se něco opakuje (např. kouzlo 3× naskočí a zhasne), rozepiš na víc momentů za sebou (jiskry, zhasnuti, jiskry, zhasnuti…), ať efekt trvá po celou dobu zvuku." +
         "\n\nČásti show s rozborem hudby (od/do = čas v celé show; bici_pct = jak velkou část beatů hrají bicí, zpev/nastroje/basa = průměrná hlasitost 0–100, dropu = kolik dropů tam autor ťukl; slysim „bez hudby“ = řeč, zvuky nebo ticho bez rytmu):\n" + JSON.stringify(data) +
@@ -7687,9 +7741,9 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
           return zv.length ? "\n\nZvuky změřené v místech bez hudby (od–do, přesně na desetiny sekundy; mezi nimi je ticho nebo jen vítr): " + zv.join(", ") +
             "\nMomenty usaď PŘESNĚ na tyto zvuky, ne na časy ze scénáře: začátek momentu = začátek zvuku, delka = délka zvuku. Když se zvuk opakuje s krátkými pauzami (pokusy, škytnutí, rány), dej moment na každý zvuk a do pauzy mezi nimi krátkou tmu. Řeč (repliky) nech bez momentů, jen s náladou části." : ""; })() +
         (show.momenty && show.momenty.length ? "\n\nMomenty, které už autor má (neopakuj je): " + JSON.stringify(show.momenty.map(function (m) { return { cas: mmss1(m.t), typ: m.typ }; })) : "") +
-        "\n\n" + (scen ? "Řiď se hlavně příběhem: časy v něm odpovídají časům od/do. Pro KAŽDOU část napiš náladu, sílu (1–5), pohyb a celou barevnou scénu. Sousední části stejné scény příběhu (např. celá jedna píseň) drž ve stejné barevné myšlence a měň jen sílu a pohyb. Momenty dej na místa z příběhu; kde jsou výše změřené zvuky, ber čas a délku ze zvuků, jinak čas ze scénáře na desetiny sekundy. " : "Pro každou část napiš náladu, sílu (1–5), pohyb a celou barevnou scénu podle hudby. ") +
+        "\n\n" + (scen ? "Řiď se hlavně příběhem: časy v něm odpovídají časům od/do. Pro KAŽDOU část napiš náladu, sílu (1–5) a celou barevnou scénu. Sousední části stejné scény příběhu (např. celá jedna píseň) drž ve stejné barevné myšlence a měň jen sílu a pohyb. Momenty dej na místa z příběhu; kde jsou výše změřené zvuky, ber čas a délku ze zvuků, jinak čas ze scénáře na desetiny sekundy. " : "Pro každou část napiš náladu, sílu (1–5) a celou barevnou scénu podle hudby. ") +
         "Části bez hudby (řeč, zvuky, ticho) mají klidnou náladu bez úderů, která sedí k ději. Nálady s údery dávej jen tam, kde hrají bicí. Pestrost: nedávej stejnou náladu mnoha částem za sebou, pokud to příběh nechce. Respektuj autorovy popisy „slysim“ a „svetlo“. Důvod napiš česky, jednou krátkou větou." +
-        "\nOdpověz jen JSON, bez dalšího textu: {\"navrhy\":[{\"cast\":číslo,\"emoce\":\"…\",\"sila\":číslo,\"pohyb\":\"…\",\"steny\":\"BARVA\",\"lavice\":\"BARVA\",\"spoty\":\"BARVA\",\"voda\":\"BARVA\",\"kamna\":\"BARVA\",\"stridani\":sekundy nebo nic,\"stridani_barvy\":[\"BARVA\",…],\"proc\":\"…\"}],\"momenty\":[{\"cas\":\"m:ss.s\",\"typ\":\"…\",\"delka\":sekundy,\"barva\":\"BARVA\",\"proc\":\"…\"}]}";
+        "\nOdpověz jen JSON, bez dalšího textu: {\"navrhy\":[{\"cast\":číslo,\"emoce\":\"…\",\"sila\":číslo,\"steny\":\"BARVA\",\"lavice\":\"BARVA\",\"spoty\":\"BARVA\",\"voda\":\"BARVA\",\"kamna\":\"BARVA\",\"stridani_takty\":1/2/4 nebo nic,\"stridani_barvy\":[\"BARVA\",…],\"pohyb\":\"jen když chce scénář\",\"podle_scenare\":true jen když chce scénář,\"proc\":\"…\"}],\"momenty\":[{\"cas\":\"m:ss.s\",\"typ\":\"…\",\"delka\":sekundy,\"barva\":\"BARVA\",\"proc\":\"…\"}]}";
     }
     function prijmi(r) {
       var emos = Object.keys(G.recept.emoce).filter(function (e) { return e !== "UV" && e !== "Jen UV"; }), pt = partsT(show), list = (r && r.navrhy) || [];
@@ -7700,11 +7754,16 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
         Object.keys(m).forEach(function (g) { var b = okB(m[g]) || (String(m[g] || "").toUpperCase() === "OFF" && g !== "STENY" && g !== "KAMNA" ? "OFF" : null); if (b && (g !== "KAMNA" || teple.indexOf(b) >= 0)) o[g] = b; });
         return o;
       };
+      list.forEach(function (n) { var x = pt[n.cast]; if (!x) return; var ps0 = n.podle_scenare === true || n.podle_scenare === "true";
+        if (n.pohyb && !ps0) delete n.pohyb;   // movement follows the music unless the script asks for one
+        if (emos.indexOf(n.emoce) >= 0 && !ps0 && !maBeaty(n.emoce) && maBeaty(x.p.emoce) && partStats(show, x).bici >= 50) { n.emoce = x.p.emoce; n.hlidano = true; }   // drums play here: keep a mood with beats
+        var tk = Math.round(+n.stridani_takty || 0); if (!(tk >= 1) && +n.stridani >= 1) tk = Math.max(1, Math.round(+n.stridani / taktS(show, x)));
+        if (tk >= 1) { tk = tk >= 3 ? 4 : tk; n.stridani = Math.max(1, Math.round(tk * taktS(show, x) * 2) / 2); n.stridaniTakty = tk; } else delete n.stridani; });
       st.navrhy = list.filter(function (n) { var x = pt[n.cast]; if (!x) return false; if (emos.indexOf(n.emoce) < 0) n.emoce = x.p.emoce;
           var sc = scena(n), jine = Object.keys(sc).some(function (g) { return sc[g] !== sk(x)[g]; });
           return n.emoce !== x.p.emoce || (n.sila && n.sila !== +x.p.sila) || jine || (pohyby[n.pohyb] && n.pohyb !== x.p.pohyb) || (+n.stridani >= 1 && +n.stridani !== +x.p.stridani); })
-        .map(function (n) { var o = { cast: n.cast, emoce: n.emoce, sila: Math.max(1, Math.min(5, Math.round(+n.sila || +pt[n.cast].p.sila || 3))), proc: String(n.proc || ""), scena: scena(n) }; if (pohyby[n.pohyb]) o.pohyb = n.pohyb;
-          if (+n.stridani >= 1) { o.stridani = Math.max(1, Math.min(30, Math.round(+n.stridani * 2) / 2)); var sb = (n.stridani_barvy || n.stridaniBarvy || []).map(okB).filter(Boolean); if (sb.length >= 2) o.stridaniBarvy = sb.slice(0, 8); }
+        .map(function (n) { var o = { cast: n.cast, emoce: n.emoce, sila: Math.max(1, Math.min(5, Math.round(+n.sila || +pt[n.cast].p.sila || 3))), proc: String(n.proc || ""), scena: scena(n) }; if (pohyby[n.pohyb]) o.pohyb = n.pohyb; if (n.hlidano) o.hlidano = true;
+          if (+n.stridani >= 1) { o.stridani = Math.max(1, Math.min(30, Math.round(+n.stridani * 2) / 2)); if (n.stridaniTakty) o.stridaniTakty = n.stridaniTakty; var sb = (n.stridani_barvy || n.stridaniBarvy || []).map(okB).filter(Boolean); if (sb.length >= 2) o.stridaniBarvy = sb.slice(0, 8); }
           return o; });
       var T = show.delka || show.konec || 1e9;
       ((r && r.momenty) || []).forEach(function (m) {
@@ -7715,7 +7774,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
         var mo = { t: Math.round(t * 100) / 100, typ: m.typ }; if (okB(m.barva)) mo.barva = okB(m.barva); if (dl) mo.delka = dl;
         st.navrhy.push({ moment: mo, proc: String(m.proc || "") });
       });
-      render();
+      render(); porovnej();
       if (st.navrhy.length) $("ai-out").scrollIntoView({ behavior: "smooth", block: "start" });
     }
     $("ai-kop").addEventListener("click", async function () {
