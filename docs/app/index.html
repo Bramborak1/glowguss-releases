@@ -5303,7 +5303,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
       else view.querySelector(".cards").appendChild(lk);
     }
     var gk = document.createElement("section"); gk.className = "card";
-    gk.innerHTML = '<div class="row" style="gap:10px 14px;align-items:center;flex-wrap:wrap">' + glowy(44) + '<div style="flex:1 1 180px;min-width:0"><h2>Glowyho rady</h2><p class="sub" style="margin:4px 0 0">Glowy vpravo dole s nápovědou. Když pracuje Glowy AI, ukáže se vždycky. <a href="#/napoveda">Celá nápověda</a></p></div>' +
+    gk.innerHTML = '<div class="row" style="gap:10px 14px;align-items:center;flex-wrap:wrap">' + glowy(44) + '<div style="flex:1 1 180px;min-width:0"><h2>Glowyho rady</h2><p class="sub" style="margin:4px 0 0">Glowy vpravo dole s nápovědou.' + (kredityViditelne() ? ' Když pracuje Glowy AI, ukáže se vždycky.' : '') + ' <a href="#/napoveda">Celá nápověda</a></p></div>' +
       '<label class="row" style="gap:8px;align-items:center;cursor:pointer;flex:none"><input type="checkbox" id="ac-glowy"' + (glowyZap() ? ' checked' : '') + ' style="width:20px;height:20px"> Zobrazovat</label></div>';
     view.querySelector(".cards").appendChild(gk);
     $("ac-glowy").addEventListener("change", function () { try { localStorage.setItem("glowguss-glowy", this.checked ? "ano" : "ne"); } catch (e) {} glowyFab(["ucet"]); setStatus(this.checked ? "Glowyho rady jsou zpátky" : "Glowyho rady jsou schované", true); });
@@ -5643,7 +5643,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     p.innerHTML = glowcoin(28) + '<span style="font-family:var(--f-num);font-size:15px">' + k.celkem + '</span><span class="sub" style="font-weight:500">' + gcSlovo(k.celkem).replace(/^\d+ /, "") + '</span>';
   }
   async function obnovGlowcoiny() { if (!kredityViditelne()) return; try { var r = await K.zavolej({ akce: "kredity" }); glowcoinLista(r.kredity); return r; } catch (e) { return null; } }
-  function kredityViditelne() { return true; }   // Glowy AI and Glowcoins are on for everyone (since 2026-11-24)
+  function kredityViditelne() { var f = null; try { f = localStorage.getItem("glowguss-kredity"); } catch (e) {} if (f === "ne") return false; return !!(G.spravce || f === "ano"); }   // 2026-12-01 Milan: back to free AI via own Claude for saunéři; Glowy AI + Glowcoins only for the admin (?glowcoiny=0 hides them for him too)
   var KR_DRUH = { dobiti: "dobití", prideleni: "přiděleno", cerpani: "AI návrh", vraceni: "vráceno", oprava: "oprava" };
   var KR_ZDROJ = { mesic: "v ceně licence", vlastni: "vlastní", centrum: "balík centra", centrum_mesic: "měsíční centra" };
   function kredityHistorie(H, sEmailem) {
@@ -5680,7 +5680,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
   function souhlasNakupu(druh, popis) {   // -> Promise of null (cancelled) or {kdy, text, zeme}
     var text = druh === "glowcoiny"
       ? "Chci Glowcoiny hned. Beru na vědomí, že jejich prvním použitím ztrácím právo odstoupit. Celý nepoužitý balíček můžu vrátit do 14 dnů."
-      : "Chci, aby licence běžela hned. Beru na vědomí, že když do 14 dnů odstoupím, zaplatím poměrnou část za dobu, kdy běžela, a Glowcoiny z licence propadnou.";
+      : "Chci, aby licence běžela hned. Beru na vědomí, že když do 14 dnů odstoupím, zaplatím poměrnou část za dobu, kdy běžela" + (kredityViditelne() ? ", a Glowcoiny z licence propadnou." : ".");
     return new Promise(function (res) {
       var d = document.createElement("div");
       d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
@@ -5707,7 +5707,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
         '<div class="sub">' + l.jm + '</div><b style="display:block;font-size:20px;font-family:var(--f-num);margin-top:2px;white-space:nowrap">' + l.kc + '</b><div class="note" style="margin-top:4px">' + l.pod + '</div>' +
         (rok ? '<span style="position:absolute;right:-6px;top:-67px;pointer-events:none">' + glowyPoza("sedi", 84) + '</span>' : '') + '</div>';
     }).join("");
-    return '<h2>' + nadpis + '</h2><p class="sub" style="margin:6px 0 0">Všechny obsahují 30 Glowcoinů každý měsíc.</p>' +
+    return '<h2>' + nadpis + '</h2>' + (kredityViditelne() ? '<p class="sub" style="margin:6px 0 0">Všechny obsahují 30 Glowcoinů každý měsíc.</p>' : '<p class="sub" style="margin:6px 0 0">AI návrhy světel přes tvého Clauda jsou v ceně, zdarma.</p>') +
       '<div class="row" style="gap:10px;margin-top:70px;flex-wrap:nowrap;align-items:stretch">' + dl + '</div>' +
       '<p class="note" style="margin-top:8px">Zatím platíš převodem: po objednávce hned uvidíš QR kód pro platbu. Platba kartou bude brzy.</p>';
   }
@@ -5742,7 +5742,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     var ul = ""; try { ul = localStorage.getItem(ALPHA_VIDEL) || ""; } catch (e) {}
     if (ul || $("alpha-lista")) return;
     var d = document.createElement("div"); d.id = "alpha-lista"; d.className = "alpha-lista"; d.setAttribute("role", "note");
-    d.innerHTML = '<div style="flex:1 1 260px;min-width:0;line-height:1.45"><b>Glowguss přešel z uzavřené bety do open alpha verze.</b> Je otevřený všem, ale pořád ho ladíme. Glowy může dělat chyby, světla si před ceremoniálem vždy přehraj v náhledu. Za platnou nahlášenou chybu dostaneš Glowcoiny.</div>' +
+    d.innerHTML = '<div style="flex:1 1 260px;min-width:0;line-height:1.45"><b>Glowguss přešel z uzavřené bety do open alpha verze.</b> Je otevřený všem, ale pořád ho ladíme. Glowy může dělat chyby, světla si před ceremoniálem vždy přehraj v náhledu.' + (kredityViditelne() ? " Za platnou nahlášenou chybu dostaneš Glowcoiny." : "") + '</div>' +
       '<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn small" data-chyba>Nahlásit chybu</button><button type="button" class="btn small primary" data-ok>Rozumím</button></div>';
     var w = document.querySelector(".wrap"), m = $("view"); if (!w || !m) return; w.insertBefore(d, m);
     d.querySelector("[data-ok]").addEventListener("click", function () { try { localStorage.setItem(ALPHA_VIDEL, "1"); } catch (e) {} d.remove(); });
@@ -5752,7 +5752,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     var d = document.createElement("div"); d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
     d.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:1000;padding:16px";
     d.innerHTML = '<section class="card" style="max-width:520px;width:100%"><div class="row" style="gap:14px;align-items:center">' + glowyPoza("premysli", 70) + '<div style="flex:1;min-width:0"><h2 style="margin:0">Open alpha</h2><p class="sub" style="margin:4px 0 0">Z uzavřené bety jsme přešli do open alpha verze.</p></div></div>' +
-      '<ul style="margin:14px 0 0 18px;padding:0;line-height:1.55;display:flex;flex-direction:column;gap:6px"><li>Glowguss je otevřený všem saunérům, ale pořád ho ladíme. Něco se může pokazit nebo časem změnit.</li><li><b>Glowy může dělat chyby.</b> Někdy navrhne jinou náladu, než chceš, nebo se splete v časech. Světla si před ceremoniálem vždy přehraj v náhledu.</li><li>Za každou <b>platnou nahlášenou chybu</b> ti připíšeme Glowcoiny.</li></ul>' +
+      '<ul style="margin:14px 0 0 18px;padding:0;line-height:1.55;display:flex;flex-direction:column;gap:6px"><li>Glowguss je otevřený všem saunérům, ale pořád ho ladíme. Něco se může pokazit nebo časem změnit.</li><li><b>Glowy může dělat chyby.</b> Někdy navrhne jinou náladu, než chceš, nebo se splete v časech. Světla si před ceremoniálem vždy přehraj v náhledu.</li>' + (kredityViditelne() ? '<li>Za každou <b>platnou nahlášenou chybu</b> ti připíšeme Glowcoiny.</li>' : '<li>Každá <b>nahlášená chyba</b> nám pomůže aplikaci vyladit.</li>') + '</ul>' +
       '<div class="row" style="gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap">' + (REMOTE ? '<button type="button" class="btn" data-chyba>Nahlásit chybu</button>' : '') + '<button type="button" class="btn primary" data-x>Rozumím</button></div></section>';
     var zavri = function () { document.removeEventListener("keydown", key); d.remove(); }, key = function (e) { if (e.key === "Escape") zavri(); };
     d.addEventListener("click", function (e) { if (e.target === d || e.target.closest("[data-x]")) zavri(); else if (e.target.closest("[data-chyba]")) { zavri(); nahlasitChybu(); } });
@@ -5766,7 +5766,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     var ja = String((K.session() || {}).email || ""), kde = chybaKde();
     var d = document.createElement("div"); d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
     d.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:1000;padding:16px;overflow:auto";
-    d.innerHTML = '<section class="card" style="max-width:540px;width:100%"><div class="row" style="gap:14px;align-items:center">' + glowyPoza("premysli", 70) + '<div style="flex:1;min-width:0"><h2 style="margin:0">Nahlásit chybu</h2><p class="sub" style="margin:4px 0 0">Za platnou chybu ti připíšeme Glowcoiny.</p></div></div>' +
+    d.innerHTML = '<section class="card" style="max-width:540px;width:100%"><div class="row" style="gap:14px;align-items:center">' + glowyPoza("premysli", 70) + '<div style="flex:1;min-width:0"><h2 style="margin:0">Nahlásit chybu</h2><p class="sub" style="margin:4px 0 0">' + (kredityViditelne() ? 'Za platnou chybu ti připíšeme Glowcoiny.' : 'Díky, že pomáháš Glowguss vyladit.') + '</p></div></div>' +
       '<label class="lbl" for="ch-t" style="display:block;margin-top:14px">Co se stalo a co jsi čekal(a)?</label><textarea id="ch-t" rows="6" style="margin-top:6px" placeholder="např. V kroku Nálada jsem klikl na Uložit a světla v náhledu zůstala stejná. Čekal jsem modrou ve 2:10."></textarea>' +
       '<p class="note" style="margin:6px 0 0">Přiložíme, na které stránce jsi byl(a) a jaký máš prohlížeč. Odpovíme ti na <b>' + esc(ja) + '</b>.</p>' +
       '<p class="sub" id="ch-st" style="margin:8px 0 0"></p><div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" class="btn" data-x>Zavřít</button><button type="button" class="btn primary" id="ch-ok">Odeslat hlášení</button></div>' +
@@ -5782,7 +5782,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     $("ch-ok").addEventListener("click", async function () {
       var b = this; b.disabled = true; $("ch-st").textContent = "Odesílám…";
       try { var r = await K.zavolej({ akce: "chyba-nahlasit", text: t.value, kde: kde, zarizeni: chybaZarizeni() });
-        d.querySelector("section").innerHTML = '<div class="row" style="gap:14px;align-items:center">' + glowyPoza("palec", 70) + '<div style="flex:1;min-width:0"><h2 style="margin:0">Díky, hlášení č. ' + esc(String(r.id || "")) + ' odešlo</h2><p class="sub" style="margin:4px 0 0">Podíváme se na to. Když je chyba platná, připíšeme ti Glowcoiny a dáme vědět na ' + esc(ja) + '.</p></div></div><div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn primary" data-x>Hotovo</button></div>';
+        d.querySelector("section").innerHTML = '<div class="row" style="gap:14px;align-items:center">' + glowyPoza("palec", 70) + '<div style="flex:1;min-width:0"><h2 style="margin:0">Díky, hlášení č. ' + esc(String(r.id || "")) + ' odešlo</h2><p class="sub" style="margin:4px 0 0">Podíváme se na to' + (kredityViditelne() ? '. Když je chyba platná, připíšeme ti Glowcoiny a dáme vědět na ' : ' a dáme ti vědět na ') + esc(ja) + '.</p></div></div><div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn primary" data-x>Hotovo</button></div>';
       } catch (er) { $("ch-st").textContent = er.message || String(er); b.disabled = false; }
     });
   }
@@ -6307,7 +6307,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     var vid = KROKY.map(function (x, i) { return i + 1; }).filter(function (n) { return !KROKY[n - 1].skryt || n === k; });   // the Dropy step lives in the advanced mode now (route krok3 still works)
     var dal = vid.filter(function (n) { return n > k; })[0], pred = vid.filter(function (n) { return n < k; }).pop();
     h.push('<ol class="steps" aria-label="Kroky">' + KROKY.map(function (x, i) { if (vid.indexOf(i + 1) < 0) return ""; return '<li><a href="#/show/' + esc(id) + '/krok' + (i + 1) + '"' + (i + 1 === k ? ' aria-current="step"' : '') + (i + 1 < k ? ' class="done"' : '') + '><span class="num">' + (i + 1 < k ? "✓" : vid.indexOf(i + 1) + 1) + '</span><span class="nm">' + x.n + '</span></a></li>'; }).join("") + '</ol>');
-    h.push('<div class="stephead" style="display:flex;gap:16px;align-items:center">' + (K.g ? glowyPoza(K.g, 96) : '') + '<div style="flex:1;min-width:0"><h2>' + esc(K.t) + '</h2>' + (K.d ? '<p>' + esc(K.d) + '</p>' : '') + (k === 2 && ready ? '<p style="margin-top:8px"><a class="btn small" href="#/show/' + esc(id) + '/ai">Máš scénář nebo příběh? Nech Glowy AI navrhnout světla</a></p>' : '') + '</div></div>');   // Glowy does every step with the saunér
+    h.push('<div class="stephead" style="display:flex;gap:16px;align-items:center">' + (K.g ? glowyPoza(K.g, 96) : '') + '<div style="flex:1;min-width:0"><h2>' + esc(K.t) + '</h2>' + (K.d ? '<p>' + esc(K.d) + '</p>' : '') + (k === 2 && ready ? '<p style="margin-top:8px"><a class="btn small" href="#/show/' + esc(id) + '/ai">Máš scénář nebo příběh? Nech ' + (kredityViditelne() ? "Glowy AI" : "AI") + ' navrhnout světla</a></p>' : '') + '</div></div>');   // Glowy does every step with the saunér
     if (!ready) {
       if (k !== 1) { h.push('<div class="card empty">Nejdřív v kroku 1 vyber skladbu. Glowy v ní najde beaty a části.<div class="row" style="justify-content:center;margin-top:14px"><a class="btn primary" href="#/show/' + esc(id) + '/krok1">Krok 1: Hudba</a></div></div>'); view.innerHTML = h.join(""); return; }
       h.push('<div id="tabBody"></div>'); view.innerHTML = h.join(""); analyzeStep($("tabBody"), show); return;
@@ -7448,7 +7448,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
       ["Co je Glowy AI?", "Tlačítko Navrhnout přes Glowy AI pošle tvůj scénář i rozbor hudby rovnou AI, bez kopírování. Stojí 10 Glowcoinů. Když se něco technicky pokazí, Glowcoiny se vrátí. Glowy může dělat chyby, takže si návrh vždy přehraj v náhledu."],
       ["Jak to funguje zdarma přes Claude?", "1. Klikni na Zkopírovat zadání a vlož ho do Claude (stačí verze zdarma). 2. Celou odpověď od Claude zkopíruj zpátky sem. 3. Klikni na Ukázat návrhy. Do druhého pole patří odpověď od Claude, ne tvůj scénář."],
       ["Co jsou momenty příběhu?", "Krátké efekty na přesný čas přes náladu části: náraz, zhasnutí, jiskry, tma a restart, přísvit postavy. Kamna nikdy neblikají, jen pomalu ztlumí. AI je navrhne podle scénáře, nebo je přidáš ručně."],
-      ["Může AI rozbít světla?", "Nemůže. Pravidla světel hlídá generátor vždycky a AI je obejít nemůže."]]).filter(function (x) { return !(REMOTE && kredityViditelne() && /zdarma/.test(x[0])); })];
+      ["Může AI rozbít světla?", "Nemůže. Pravidla světel hlídá generátor vždycky a AI je obejít nemůže."]]).filter(function (x) { return REMOTE && kredityViditelne() ? !/zdarma/.test(x[0]) : !/Glowy AI/.test(x[0]); })];
     if (k === "emoce") return ["Tady nastavíš všechno najednou: nálady částí, dropy a momenty.", [
       ["Jak změním náladu části?", "Klikni na část v časové ose a vyber jí náladu. Barva bloku je barva stěn."],
       ["Co je drop?", "Místo, kde má celá sauna bouchnout naplno. Pusť hudbu a ťukni mezerníkem, ťuk se přichytí na nejbližší beat."],
@@ -7460,7 +7460,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     if (/^krok\d$/.test(k)) { var K = KROKY[+k.slice(4) - 1] || KROKY[0]; return [K.d || "Tady stáhneš hotová světla pro QuickDMX.", [
       ["Jak postupovat?", "Projdi kroky nahoře: Hudba, Nálada, Náhled, Stáhnout. Kdykoli se můžeš vrátit zpět."],
       ["Světla blikají vedle silného úderu", "V kroku Nálada klikni na tu část a rozbal „Světla nesedí na doby?“. Zkus Posunout o dobu, u valčíku nastav 3 doby."],
-      ["Mám scénář nebo příběh", "V kroku Nálada klikni na „Nech Glowy AI navrhnout světla“. Vložíš příběh a Glowy AI navrhne světla za tebe."],
+      ["Mám scénář nebo příběh", kredityViditelne() ? "V kroku Nálada klikni na „Nech Glowy AI navrhnout světla“. Vložíš příběh a Glowy AI navrhne světla za tebe." : "V kroku Nálada klikni na „Nech AI navrhnout světla“. Vložíš příběh, zkopíruješ zadání do svého Clauda (stačí verze zdarma) a jeho odpověď vložíš zpátky."],
       ["Chci víc možností", "Pokročilý režim (Emoce a dropy, AI návrh, 3D náhled, Balíček) ukáže všechno najednou."], GLOWY_PRAVIDLA]]; }
     if (h[0] === "sauny" || h[0] === "sauna") return ["Tady máš své sauny a jejich světla.", [
       ["Jak přidám saunu?", "Nahraj zip celé složky projektu QuickDMX té sauny. Program načte světla, jejich rozmístění a skupiny (stěny, kamna, lavice, voda). Projdi skupiny a dej „Skupiny sedí“."],
@@ -7477,9 +7477,9 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
       ["Někdo zaplatil jinak, třeba hotově?", "V Objednávkách rozbal Zapsat objednávku ručně, vyplň e-mail a produkt a pak ji označ jako zaplacenou. Účet musí existovat, ať se dotyčný nejdřív jednou přihlásí."],
       ["Jak dám někomu licenci zdarma?", "V Uživatelích u jeho e-mailu klikni na +1 měsíc, +3 měsíce, +1 rok nebo nastav datum a Uložit. Do tržeb se to nepočítá."],
       ["Co je v Přehledu?", "Kolik lidí platí, kolik zkouší, komu do 30 dní končí licence, tržby z objednávek a kolik Glowcoinů se tento měsíc utratilo za AI (s odhadem, co to stálo)."]]];
-    if (h[0] === "ucet") return ["Tady je tvůj účet, Glowcoiny a zařízení.", [
-      ["Co jsou Glowcoiny?", "Platí se jimi práce AI: celý návrh 10, jedna část 3, barevná varianta 2, doladění chatem 2. Ruční úpravy jsou zdarma."],
-      ["Dvě zařízení", "Licence funguje na 2 zařízeních a na obou děláš úplně všechno. Zařízení odebereš v Účtu → Zařízení, nové pak jde přidat za 48 hodin."]]];
+    if (h[0] === "ucet") return [kredityViditelne() ? "Tady je tvůj účet, Glowcoiny a zařízení." : "Tady je tvůj účet a zařízení.", [].concat(kredityViditelne() ? [
+      ["Co jsou Glowcoiny?", "Platí se jimi práce AI: celý návrh 10, jedna část 3, barevná varianta 2, doladění chatem 2. Ruční úpravy jsou zdarma."]] : [], [
+      ["Dvě zařízení", "Licence funguje na 2 zařízeních a na obou děláš úplně všechno. Zařízení odebereš v Účtu → Zařízení, nové pak jde přidat za 48 hodin."]])];
     return ["Ahoj, já jsem Glowy! Pomůžu ti udělat světla na ceremonii.", [
       ["Jak začít?", "Nejdřív v Saunách přidej svou saunu (zip projektu QuickDMX). Pak tady založ show, vyber hudbu a projdi kroky."],
       ["Kde jsou moje show?", "Tady na přehledu, můžeš je třídit do složek."],
