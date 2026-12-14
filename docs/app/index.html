@@ -5689,7 +5689,8 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     p.innerHTML = glowcoin(28) + '<span style="font-family:var(--f-num);font-size:15px">' + k.celkem + '</span><span class="sub" style="font-weight:500">' + gcSlovo(k.celkem).replace(/^\d+ /, "") + '</span>';
   }
   async function obnovGlowcoiny() { if (!kredityViditelne()) return; try { var r = await K.zavolej({ akce: "kredity" }); glowcoinLista(r.kredity); return r; } catch (e) { return null; } }
-  function kredityViditelne() { return false; }   // 2026-12-14 Milan: AI generation + Glowcoins off for everyone until finished
+  function kredityViditelne() { return false; }
+  function aiZapnuta() { return false; }   // 2026-12-14 Milan: also the free copy-paste AI route (own Claude) is hidden until the AI is finished   // 2026-12-14 Milan: AI generation + Glowcoins off for everyone until finished
   function kredityViditelneDriv() { var f = null; try { f = localStorage.getItem("glowguss-kredity"); } catch (e) {} if (f === "ne") return false; return !!(G.spravce || f === "ano"); }   // 2026-12-01 Milan: back to free AI via own Claude for saunéři; Glowy AI + Glowcoins only for the admin (?glowcoiny=0 hides them for him too)
   var KR_DRUH = { dobiti: "dobití", prideleni: "přiděleno", cerpani: "AI návrh", vraceni: "vráceno", oprava: "oprava" };
   var KR_ZDROJ = { mesic: "v ceně licence", vlastni: "vlastní", centrum: "balík centra", centrum_mesic: "měsíční centra" };
@@ -6318,7 +6319,8 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     var show = clone(base);
     if (!G.soubor[id] || P.id !== id) obnovHudbu(id).then(function (nova) { if (nova && (location.hash || "").indexOf("#/show/" + id + "/") === 0) route(); });
     var ready = !!G.rozbor[id] && show.casti.length && show.pisne.length;
-    var tabs = [["emoce", "Emoce a dropy"], ["ai", "AI návrh"], ["3d", "3D náhled"], ["balicek", "Balíček"]];
+    var tabs = [["emoce", "Emoce a dropy"], ["ai", "AI návrh"], ["3d", "3D náhled"], ["balicek", "Balíček"]].filter(function (t) { return t[0] !== "ai" || aiZapnuta(); });
+    if (tab === "ai" && !aiZapnuta()) tab = "emoce";
     var adv = tabs.some(function (t) { return t[0] === tab; });
     if (!adv) return wizard(id, show, Math.max(1, Math.min(5, +String(tab).replace("krok", "") || 1)));
     var h = ['<div class="row between"><div><h1 class="page">' + esc(show.nazev) + '</h1><div class="sub">' + esc((G.sauny[show.sauna] || {}).nazev || show.sauna) + ' · ' + show.pisne.length + ' písně · ' + mmss(show.delka || 0) + '</div></div>' +
@@ -6363,7 +6365,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     var vid = KROKY.map(function (x, i) { return i + 1; }).filter(function (n) { return !KROKY[n - 1].skryt || n === k; });   // the Dropy step lives in the advanced mode now (route krok3 still works)
     var dal = vid.filter(function (n) { return n > k; })[0], pred = vid.filter(function (n) { return n < k; }).pop();
     h.push('<ol class="steps" aria-label="Kroky">' + KROKY.map(function (x, i) { if (vid.indexOf(i + 1) < 0) return ""; return '<li><a href="#/show/' + esc(id) + '/krok' + (i + 1) + '"' + (i + 1 === k ? ' aria-current="step"' : '') + (i + 1 < k ? ' class="done"' : '') + '><span class="num">' + (i + 1 < k ? "✓" : vid.indexOf(i + 1) + 1) + '</span><span class="nm">' + x.n + '</span></a></li>'; }).join("") + '</ol>');
-    h.push('<div class="stephead" style="display:flex;gap:16px;align-items:center">' + (K.g ? glowyPoza(K.g, 96) : '') + '<div style="flex:1;min-width:0"><h2>' + esc(K.t) + '</h2>' + (K.d ? '<p>' + esc(K.d) + '</p>' : '') + (k === 2 && ready ? '<p style="margin-top:8px"><a class="btn small" href="#/show/' + esc(id) + '/ai">Máš scénář nebo příběh? Nech ' + (kredityViditelne() ? "Glowy AI" : "AI") + ' navrhnout světla</a></p>' : '') + '</div></div>');   // Glowy does every step with the saunér
+    h.push('<div class="stephead" style="display:flex;gap:16px;align-items:center">' + (K.g ? glowyPoza(K.g, 96) : '') + '<div style="flex:1;min-width:0"><h2>' + esc(K.t) + '</h2>' + (K.d ? '<p>' + esc(K.d) + '</p>' : '') + (k === 2 && ready && aiZapnuta() ? '<p style="margin-top:8px"><a class="btn small" href="#/show/' + esc(id) + '/ai">Máš scénář nebo příběh? Nech ' + (kredityViditelne() ? "Glowy AI" : "AI") + ' navrhnout světla</a></p>' : '') + '</div></div>');   // Glowy does every step with the saunér
     if (!ready) {
       if (k !== 1) { h.push('<div class="card empty">Nejdřív v kroku 1 vyber skladbu. Glowy v ní najde beaty a části.<div class="row" style="justify-content:center;margin-top:14px"><a class="btn primary" href="#/show/' + esc(id) + '/krok1">Krok 1: Hudba</a></div></div>'); view.innerHTML = h.join(""); return; }
       h.push('<div id="tabBody"></div>'); view.innerHTML = h.join(""); analyzeStep($("tabBody"), show); return;
@@ -8002,8 +8004,8 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     if (/^krok\d$/.test(k)) { var K = KROKY[+k.slice(4) - 1] || KROKY[0]; return [K.d || "Tady stáhneš hotová světla pro QuickDMX.", [
       ["Jak postupovat?", "Projdi kroky nahoře: Hudba, Nálada, Náhled, Stáhnout. Kdykoli se můžeš vrátit zpět."],
       ["Světla blikají vedle silného úderu", "V kroku Nálada klikni na tu část a rozbal „Světla nesedí na doby?“. Zkus Posunout o dobu, u valčíku nastav 3 doby."],
-      ["Mám scénář nebo příběh", kredityViditelne() ? "V kroku Nálada klikni na „Nech Glowy AI navrhnout světla“. Vložíš příběh a Glowy AI navrhne světla za tebe." : "V kroku Nálada klikni na „Nech AI navrhnout světla“. Vložíš příběh, zkopíruješ zadání do svého Clauda (stačí verze zdarma) a jeho odpověď vložíš zpátky."],
-      ["Chci víc možností", "Pokročilý režim (Emoce a dropy, AI návrh, 3D náhled, Balíček) ukáže všechno najednou."], GLOWY_PRAVIDLA]]; }
+      aiZapnuta() && ["Mám scénář nebo příběh", kredityViditelne() ? "V kroku Nálada klikni na „Nech Glowy AI navrhnout světla“. Vložíš příběh a Glowy AI navrhne světla za tebe." : "V kroku Nálada klikni na „Nech AI navrhnout světla“. Vložíš příběh, zkopíruješ zadání do svého Clauda (stačí verze zdarma) a jeho odpověď vložíš zpátky."],
+      ["Chci víc možností", "Pokročilý režim (Emoce a dropy, " + (aiZapnuta() ? "AI návrh, " : "") + "3D náhled, Balíček) ukáže všechno najednou."], GLOWY_PRAVIDLA].filter(Boolean)]; }
     if (h[0] === "sauny" || h[0] === "sauna") return ["Tady máš své sauny a jejich světla.", [
       ["Jak přidám saunu?", "Nahraj zip celé složky projektu QuickDMX té sauny. Program načte světla, jejich rozmístění a skupiny (stěny, kamna, lavice, voda). Projdi skupiny a dej „Skupiny sedí“."],
       ["Světla ve skutečnosti svítí jinak", "U sauny otevři „Jak svítí ve skutečnosti“ a nastav jas skupin podle reality."],
