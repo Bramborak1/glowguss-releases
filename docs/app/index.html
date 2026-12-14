@@ -2898,8 +2898,15 @@ var qrcode = function() {
       });
       for (var i = 0; i < radky.length; i += 20) {
         var kus = radky.slice(i, i + 20);
-        await rest("data_uzivatele?on_conflict=user_id,cesta", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(kus) });
-        kus.forEach(function (r) { B.odeslano(r.cesta, r.upraveno); }); odeslano += kus.length;
+        try {
+          await rest("data_uzivatele?on_conflict=user_id,cesta", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(kus) });
+          kus.forEach(function (r) { B.odeslano(r.cesta, r.upraveno); }); odeslano += kus.length;
+        } catch (e) {   // one refused row (e.g. a show over the free limit) must not stop the others: send them one by one
+          for (var j = 0; j < kus.length; j++) {
+            try { await rest("data_uzivatele?on_conflict=user_id,cesta", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([kus[j]]) }); B.odeslano(kus[j].cesta, kus[j].upraveno); odeslano++; }
+            catch (x) { if (x && x.kod === "sit") throw x; }
+          }
+        }
       }
       return { stazeno: stazeno, odeslano: odeslano };
     })();
@@ -2914,7 +2921,7 @@ var qrcode = function() {
     if (status === 413 || /too large|exceeded the maximum|payload too large/i.test(m)) return err("velikost", "Soubor je na cloud moc velký. Vypni v Účtu „Ukládat bezztrátově“, MP3 je asi 4× menší.");
     if (/bucket not found/i.test(m)) return err("misto", "Úložiště hudby na serveru ještě není zapnuté.");
     if (/mime type|not supported/i.test(m)) return err("server", "Server tenhle typ souboru nepřijal (" + m.slice(0, 80) + ").");
-    if (/row-level security|violates|unauthorized/i.test(m) || status === 403) return err("misto", "Do cloudu se hudba nevešla: místo pro hudbu (2 GB) je plné. Smaž show, které už nepotřebuješ, nebo napiš nám.");
+    if (/row-level security|violates|unauthorized/i.test(m) || status === 403) return err("misto", "Do cloudu se hudba nevešla: hudba v cloudu je jen s PRO, nebo je místo pro hudbu (2 GB) plné.");
     return err("server", "Nahrání hudby selhalo (" + status + (m ? ": " + m.slice(0, 120) : "") + ").");
   }
   async function hudbaNahraj(soubor, blob, prubeh) {
@@ -4999,7 +5006,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     if (e && e.kod === "zarizeni") return e.message + " Zařízení spravuješ v Účtu.";
     return (e && e.message) || "Chyba";
   }
-  var ALFA = '<div class="warnbox" style="margin-top:14px"><b>Uzavřený alfa test.</b> Glowguss je zatím jen pro pozvané saunéry. Chceš to vyzkoušet? Napiš Milanovi na Instagram <a href="https://www.instagram.com/milan_dvorak/" target="_blank" rel="noopener">@milan_dvorak</a> a pošli e-mail, kterým se přihlašuješ.</div>';
+  var ALFA = '<div class="warnbox" style="margin-top:14px"><b>Glowguss je zdarma.</b> Přihlas se nebo si založ účet a můžeš začít. Hudba v cloudu a neomezený počet show jsou v PRO.</div>';
   function kontaktText() { var k = (window.SVETLA_SERVER || {}).kontakt; return "S čímkoli napiš na " + (k || "glowguss@gmail.com") + "."; }
   function nextVersion(v) { var m = String(v || "").match(/^(.*?)(\d+)$/); return m ? m[1] + (+m[2] + 1) : (v || "SHOW") + "2"; }
 
@@ -5095,6 +5102,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     wireSlozky();
     $("n-ok").addEventListener("click", function () {
       if (!jenHlavni("novou show zakládáš")) return;
+      if (!mistoNaShow()) return;
       var nazev = $("n-nazev").value.trim(); if (!nazev) { $("n-nazev").focus(); setStatus("Zadej název show"); return; }
       var id = slug(nazev), k = 2; while (G.shows[id]) id = slug(nazev) + "-" + (k++);
       var sk = $("n-sauna").value, hud = cistaCesta($("n-hudba").value.trim()) || (C.ascii(nazev).toUpperCase().replace(/[^A-Z0-9]+/g, "_") + ".wav");
@@ -5172,6 +5180,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
         await G.db.doc("show/" + id).update({ nazev: n, sauna: sk, saunaNazev: (G.sauny[sk] || {}).nazev || sk, upraveno: new Date().toISOString() });
         Object.assign(G.shows[id], { nazev: n, sauna: sk, saunaNazev: (G.sauny[sk] || {}).nazev || sk }); planCache.key = ""; setStatus("Show uložena", true); route();
       } else if (b.dataset.act === "copy") {
+        if (!mistoNaShow()) return;
         var nn = s.nazev + " (kopie)", nid = slug(nn), k = 2; while (G.shows[nid]) nid = slug(nn) + "-" + (k++);
         var doc = clone(s); doc.id = nid; doc.nazev = nn; doc.upraveno = new Date().toISOString();
         await G.db.doc("show/" + nid).set(doc); G.shows[nid] = doc;
@@ -5324,13 +5333,13 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
   function accountPage() {
     var s = K.session() || {};
     view.innerHTML = '<h1 class="page">Účet</h1><div class="cards" style="margin-top:16px"><section class="card"><h2>' + esc(s.email || "") + '</h2>' +
-      '<p class="sub" style="margin:8px 0 0">' + (G.centrum ? "Licenci ti platí centrum " + esc(G.centrum.nazev) + ", do " + esc(new Date(G.centrum.plati_do).toLocaleDateString("cs-CZ")) + "." : s.plati_do ? "Předplatné platí do " + esc(new Date(s.plati_do).toLocaleDateString("cs-CZ")) + "." : "Platnost předplatného se ukáže po prvním náhledu nebo stažení.") + '</p>' +
-      '<p class="note" style="margin-top:8px">' + esc(G.centrum ? "Licenci prodlužuje centrum." : kontaktText()) + '</p><p class="note" style="margin-top:6px">Po odhlášení se tvoje show zálohují na server a z tohohle zařízení zmizí, takže je další saunér neuvidí. Po přihlášení se vrátí i s hudbou z cloudu.</p><div class="row" style="margin-top:14px"><button class="btn" id="ac-out" type="button">Odhlásit</button></div></section></div>';
+      '<p class="sub" style="margin:8px 0 0">' + (G.centrum ? "PRO ti platí centrum " + esc(G.centrum.nazev) + ", do " + esc(new Date(G.centrum.plati_do).toLocaleDateString("cs-CZ")) + "." : G.spravce ? "Máš PRO napořád (správce)." : G.pro !== false && s.plati_do ? "Máš PRO do " + esc(new Date(s.plati_do).toLocaleDateString("cs-CZ")) + "." : "Používáš Glowguss zdarma: show se ukládají do cloudu bez hudby, máš jich " + pocetShow() + " z " + (G.freeShow || FREE_SHOW) + ".") + '</p>' +
+      '<p class="note" style="margin-top:8px">' + esc(G.centrum ? "PRO prodlužuje centrum." : kontaktText()) + '</p><p class="note" style="margin-top:6px">Po odhlášení se tvoje show zálohují na server a z tohohle zařízení zmizí, takže je další saunér neuvidí. Po přihlášení se vrátí' + (G.pro === false ? ', hudbu ale bez PRO nahraješ znovu.' : ' i s hudbou z cloudu.') + '</p><div class="row" style="margin-top:14px"><button class="btn" id="ac-out" type="button">Odhlásit</button></div></section></div>';
     $("ac-out").addEventListener("click", odhlasitSe);
     // licence: on top while the trial runs or the licence ends within 30 days, otherwise at the bottom with the e-mail
-    var konci = s.plati_do && new Date(s.plati_do).getTime() - Date.now() < 30 * 864e5, licNahore = REMOTE && !G.centrum && (G.zkusebni || konci);
-    if (licNahore) {
-      var lk = document.createElement("section"); lk.className = "card"; lk.innerHTML = licenceHtml(G.zkusebni ? "zkusebni" : konci ? "konci" : ""); licenceZapoj(lk);
+    var konci = G.pro !== false && s.plati_do && new Date(s.plati_do).getTime() - Date.now() < 30 * 864e5, licNahore = REMOTE && !G.centrum && !G.spravce && konci;
+    if (REMOTE && !G.centrum && !G.spravce && (konci || G.pro === false)) {
+      var lk = document.createElement("section"); lk.className = "card"; lk.innerHTML = licenceHtml(konci ? "konci" : ""); licenceZapoj(lk);
       if (licNahore) { lk.style.marginTop = "16px"; view.querySelector(".cards").parentNode.insertBefore(lk, view.querySelector(".cards")); lk = null; }
       else view.querySelector(".cards").appendChild(lk);
     }
@@ -5339,14 +5348,14 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
       '<label class="row" style="gap:8px;align-items:center;cursor:pointer;flex:none"><input type="checkbox" id="ac-glowy"' + (glowyZap() ? ' checked' : '') + ' style="width:20px;height:20px"> Zobrazovat</label></div>';
     view.querySelector(".cards").appendChild(gk);
     $("ac-glowy").addEventListener("change", function () { try { localStorage.setItem("glowguss-glowy", this.checked ? "ano" : "ne"); } catch (e) {} glowyFab(["ucet"]); setStatus(this.checked ? "Glowyho rady jsou zpátky" : "Glowyho rady jsou schované", true); });
-    if (REMOTE) { if (kredityViditelne()) { kredityKarta(); pozvankaKarta(); } centrumKarta(); zarizeniKarta(view); hudbaKarta(); uceniKarta(); }
+    if (REMOTE) { if (kredityViditelne()) { kredityKarta(); pozvankaKarta(); } centrumKarta(); if (G.pro !== false) zarizeniKarta(view); hudbaKarta(); uceniKarta(); }
     var pk = document.createElement("section"); pk.className = "card";
     pk.innerHTML = '<h2>Podmínky a soukromí</h2><p class="sub" style="margin:6px 0 0"><a href="' + pravniUrl("podminky") + '" target="_blank" rel="noopener">Obchodní a licenční podmínky</a> · <a href="' + pravniUrl("soukromi") + '" target="_blank" rel="noopener">Zásady ochrany osobních údajů</a></p>' +
       '<p class="note" style="margin-top:8px">Glowguss nepoužívá cookies ani sledovací nástroje. Kopii svých údajů nebo zrušení účtu se všemi daty si vyžádáš přes <a href="#" class="nn-open">Napiš nám</a> nebo na glowguss@gmail.com. Zálohu všech show si stáhneš sám na stránce Show (karta Záloha).</p>';
     view.querySelector(".cards").appendChild(pk);
     on(pk, ".nn-open", "click", function (e) { e.preventDefault(); napisNam("Dotaz", ""); });
     var ak = document.createElement("section"); ak.className = "card";
-    ak.innerHTML = '<div class="row between" style="flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:0"><h2>Našel(a) jsi chybu? <span class="alpha-pill" style="vertical-align:middle">open alpha</span></h2><p class="sub" style="margin:4px 0 0">Glowguss je otevřený všem, ale pořád ho ladíme. Glowy může dělat chyby. Za každou platnou nahlášenou chybu ti připíšeme Glowcoiny.</p></div><button type="button" class="btn primary" id="ak-chyba">Nahlásit chybu</button></div>';
+    ak.innerHTML = '<div class="row between" style="flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:0"><h2>Našel(a) jsi chybu? <span class="alpha-pill" style="vertical-align:middle">open alpha</span></h2><p class="sub" style="margin:4px 0 0">Glowguss je otevřený všem, ale pořád ho ladíme. Glowy může dělat chyby. Každá nahlášená chyba nám pomůže aplikaci vyladit.</p></div><button type="button" class="btn primary" id="ak-chyba">Nahlásit chybu</button></div>';
     view.querySelector(".cards").appendChild(ak); $("ak-chyba").addEventListener("click", function () { nahlasitChybu(); });
     // order (Milan): Glowcoins + invite on top, then devices and learning, at the bottom Glowy tips, terms and the e-mail / licence
     var cg = view.querySelector(".cards"), ek = cg.firstElementChild;
@@ -5359,6 +5368,11 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
   function hudbaKarta() {
     if (!cloudJde()) return;
     var k = document.createElement("section"); k.className = "card";
+    if (G.pro === false) {
+      k.innerHTML = '<h2>Hudba v cloudu <span class="alpha-pill" style="vertical-align:middle">PRO</span></h2><p class="sub" style="margin:6px 0 0">Zdarma se show ukládají do cloudu bez hudby, hudba zůstává v tomhle zařízení. S PRO se hudba každé show uloží s show do tvého soukromého cloudu a na jiném zařízení se stáhne sama.</p>' +
+        '<p class="note" style="margin-top:8px">Show máš ' + pocetShow() + ' z ' + (G.freeShow || FREE_SHOW) + ' zdarma. PRO má show neomezeně.</p>';
+      view.querySelector(".cards").appendChild(k); return;
+    }
     k.innerHTML = '<h2>Hudba v cloudu</h2><p class="sub" style="margin:6px 0 0">Hudba každé show se po rozboru uloží s show do tvého soukromého cloudu. Na jiném zařízení se stáhne sama. Beaty sedí na vzorek přesně, protože rozbor běží na původní hudbě.</p>' +
       '<p class="note" id="hk-misto" style="margin-top:8px">Zjišťuji místo…</p>' +
       '<label class="row" style="gap:8px;align-items:flex-start;cursor:pointer;margin-top:10px"><input type="checkbox" id="hk-bz"' + (bezztratove() ? " checked" : "") + ' style="width:20px;height:20px;flex:none;margin-top:2px"><span>Ukládat bezztrátově (FLAC)<br><span class="note">Po stažení vrátí přesně stejný WAV. Zabere asi 2× víc místa než MP3 320 kb/s. Platí pro hudbu, kterou nahraješ od teď.</span></span></label>' +
@@ -5675,7 +5689,8 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     p.innerHTML = glowcoin(28) + '<span style="font-family:var(--f-num);font-size:15px">' + k.celkem + '</span><span class="sub" style="font-weight:500">' + gcSlovo(k.celkem).replace(/^\d+ /, "") + '</span>';
   }
   async function obnovGlowcoiny() { if (!kredityViditelne()) return; try { var r = await K.zavolej({ akce: "kredity" }); glowcoinLista(r.kredity); return r; } catch (e) { return null; } }
-  function kredityViditelne() { var f = null; try { f = localStorage.getItem("glowguss-kredity"); } catch (e) {} if (f === "ne") return false; return !!(G.spravce || f === "ano"); }   // 2026-12-01 Milan: back to free AI via own Claude for saunéři; Glowy AI + Glowcoins only for the admin (?glowcoiny=0 hides them for him too)
+  function kredityViditelne() { return false; }   // 2026-12-14 Milan: AI generation + Glowcoins off for everyone until finished
+  function kredityViditelneDriv() { var f = null; try { f = localStorage.getItem("glowguss-kredity"); } catch (e) {} if (f === "ne") return false; return !!(G.spravce || f === "ano"); }   // 2026-12-01 Milan: back to free AI via own Claude for saunéři; Glowy AI + Glowcoins only for the admin (?glowcoiny=0 hides them for him too)
   var KR_DRUH = { dobiti: "dobití", prideleni: "přiděleno", cerpani: "AI návrh", vraceni: "vráceno", oprava: "oprava" };
   var KR_ZDROJ = { mesic: "v ceně licence", vlastni: "vlastní", centrum: "balík centra", centrum_mesic: "měsíční centra" };
   function kredityHistorie(H, sEmailem) {
@@ -5712,7 +5727,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
   function souhlasNakupu(druh, popis) {   // -> Promise of null (cancelled) or {kdy, text, zeme}
     var text = druh === "glowcoiny"
       ? "Chci Glowcoiny hned. Beru na vědomí, že jejich prvním použitím ztrácím právo odstoupit. Celý nepoužitý balíček můžu vrátit do 14 dnů."
-      : "Chci, aby licence běžela hned. Beru na vědomí, že když do 14 dnů odstoupím, zaplatím poměrnou část za dobu, kdy běžela" + (kredityViditelne() ? ", a Glowcoiny z licence propadnou." : ".");
+      : "Chci, aby PRO běželo hned. Beru na vědomí, že když do 14 dnů odstoupím, zaplatím poměrnou část za dobu, kdy běžela" + (kredityViditelne() ? ", a Glowcoiny z licence propadnou." : ".");
     return new Promise(function (res) {
       var d = document.createElement("div");
       d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
@@ -5730,22 +5745,22 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
       document.addEventListener("keydown", key); document.body.appendChild(d); boxy[0].focus();
     });
   }
-  var LIC = [{d: "mesic", jm: "Měsíční", kc: "400 Kč", pod: "každý měsíc"}, {d: "ctvrt", jm: "Na 3 měsíce", kc: "1 050 Kč", pod: "vychází 350 Kč měsíčně"}, {d: "rok", jm: "Roční", kc: "3 900 Kč", pod: "vychází 325 Kč měsíčně + 100 Glowcoinů navíc"}];
+  var LIC = [{d: "mesic", jm: "Měsíční", kc: "149 Kč", pod: "každý měsíc"}, {d: "rok", jm: "Roční", kc: "1 490 Kč", pod: "vychází 124 Kč měsíčně, 2 měsíce zdarma"}];
   function licenceHtml(proc) {   // buy a licence: in Účet (trial / ending soon), and on the "no active licence" screen
-    var nadpis = proc === "zkusebni" ? "Zkušební verze běží, licenci si kup včas" : proc === "konci" ? "Licence brzy končí" : proc === "vyprsela" ? "Kup si licenci" : "Licence";
+    var nadpis = proc === "konci" ? "PRO brzy končí" : "Glowguss PRO";
     var dl = LIC.map(function (l) {
       var rok = l.d === "rok";
       return '<div role="button" tabindex="0" class="lic-koupit" data-d="' + l.d + '" style="position:relative;flex:1 1 0;min-width:0;text-align:left;cursor:pointer;padding:12px 14px;border-radius:14px;font:inherit;color:inherit;background:' + (rok ? 'linear-gradient(135deg,rgba(255,138,61,.22),rgba(224,51,138,.16))' : 'transparent') + ';border:' + (rok ? '2px solid #FF8A3D' : '1px solid var(--line)') + '">' +
         '<div class="sub">' + l.jm + '</div><b style="display:block;font-size:20px;font-family:var(--f-num);margin-top:2px;white-space:nowrap">' + l.kc + '</b><div class="note" style="margin-top:4px">' + l.pod + '</div>' +
         (rok ? '<span style="position:absolute;right:-6px;top:-67px;pointer-events:none">' + glowyPoza("sedi", 84) + '</span>' : '') + '</div>';
     }).join("");
-    return '<h2>' + nadpis + '</h2>' + (kredityViditelne() ? '<p class="sub" style="margin:6px 0 0">Všechny obsahují 30 Glowcoinů každý měsíc.</p>' : '<p class="sub" style="margin:6px 0 0">AI návrhy světel přes tvého Clauda jsou v ceně, zdarma.</p>') +
+    return '<h2>' + nadpis + '</h2><p class="sub" style="margin:6px 0 0">Glowguss je zdarma. PRO přidá hudbu v cloudu: uloží se s každou show a na jiném zařízení se stáhne sama. A show máš neomezeně (zdarma ' + (G.freeShow || FREE_SHOW) + ').</p>' +
       '<div class="row" style="gap:10px;margin-top:70px;flex-wrap:nowrap;align-items:stretch">' + dl + '</div>' +
       '<p class="note" style="margin-top:8px">Zatím platíš převodem: po objednávce hned uvidíš QR kód pro platbu. Platba kartou bude brzy.</p>';
   }
   function licenceZapoj(el) {
     on(el, ".lic-koupit", "click", async function (e, b) {
-      var l = LIC.filter(function (x) { return x.d === b.dataset.d; })[0] || LIC[0], popis = (l.d === "ctvrt" ? "Licence na 3 měsíce" : l.jm + " licence") + " za " + l.kc;
+      var l = LIC.filter(function (x) { return x.d === b.dataset.d; })[0] || LIC[0], popis = (l.d === "rok" ? "PRO na rok" : "PRO na měsíc") + " za " + l.kc;
       var sn = await souhlasNakupu("licence", popis); if (!sn) return;
       objednavkaMailem("Objednávka: " + popis.toLowerCase(), "chci koupit " + popis.toLowerCase() + ".", sn, "licence-" + l.d);
     });
@@ -6237,6 +6252,15 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     } catch (e) {}
   }
   // secondary device: works only with shows whose music went through the main device (no new show, music or sauna here)
+  // 2026-12-14 Milan: Glowguss is free; without PRO max FREE_SHOW shows (music stays on the device), PRO = music in the cloud + unlimited shows
+  var FREE_SHOW = 10;
+  function pocetShow() { return Object.keys(G.shows || {}).length; }
+  function mistoNaShow() {
+    if (!REMOTE || G.pro !== false) return true;
+    var lim = G.freeShow || FREE_SHOW; if (pocetShow() < lim) return true;
+    setStatus("Zdarma můžeš mít nejvýš " + lim + " show. Smaž show, kterou už nepotřebuješ, nebo si pořiď PRO (Účet).");
+    return false;
+  }
   function jenHlavni(co) {
     if (!G.vedlejsi) return true;
     setStatus("Tohle je vedlejší zařízení: " + co + " jen na hlavním zařízení. Hlavní si nastavíš v Účtu → Zařízení.");
@@ -6265,7 +6289,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
   async function nactiRecept() {   // public part of the recipe (moods, colours) from the server, cached for offline editing
     var KEY = "svetla-recept-verejny";
     await ulozPozvanku();
-    try { var j = await K.zavolej({ akce: "recept" }); try { localStorage.setItem(KEY, JSON.stringify(j.recept)); } catch (e) {} G.spravce = !!j.spravce; G.vedlejsi = false; G.zkusebni = j.zkusebni || null; return { recept: j.recept }; }
+    try { var j = await K.zavolej({ akce: "recept" }); try { localStorage.setItem(KEY, JSON.stringify(j.recept)); } catch (e) {} G.spravce = !!j.spravce; G.vedlejsi = false; G.zkusebni = null; G.pro = j.pro !== false; G.freeShow = +j.free_show || FREE_SHOW; return { recept: j.recept }; }
     catch (e) {
       var c = null; try { c = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (x) {}
       if (c && e.kod === "sit") return { recept: c, offline: true };
@@ -6425,18 +6449,19 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
   }
   function cloudText(id) {
     if (cloudBezi[id]) return cloudBezi[id];
-    var c = G.hudba[id]; if (!c) return cloudJde() ? "Hudba je zatím jen v tomhle zařízení." : "";
+    var c = G.hudba[id]; if (!c) return cloudJde() ? (G.pro === false ? "Hudba je jen v tomhle zařízení. S PRO se uloží s show do cloudu a stáhne se i na jiném zařízení." : "Hudba je zatím jen v tomhle zařízení.") : "";
     return "Hudba je uložená s show v tvém cloudu (" + (c.format === "flac" ? "FLAC, bez ztráty" : "MP3") + ", " + Math.round(c.velikost / 1048576) + " MB), stáhne se i na jiném zařízení.";
   }
   function jinaShowMa(soubor, krome) { return Object.keys(G.hudba).some(function (k) { return k !== krome && G.hudba[k] && G.hudba[k].soubor === soubor; }); }
   // upload when this show has no cloud copy yet, or the cloud copy belongs to an older analysis
+  function cloudNahratJde() { return cloudJde() && G.pro !== false; }
   function moznaDoCloudu(id, blob, puvodni) {
     var c = G.hudba[id], rz = (G.rozbor[id] || {}).kdy || null;
-    if (!cloudJde() || !G.shows[id] || (c && (c.rozbor || null) === rz)) return;
+    if (!cloudNahratJde() || !G.shows[id] || (c && (c.rozbor || null) === rz)) return;
     cloudUloz(id, blob, puvodni);
   }
   function cloudUloz(id, blob, puvodni) {
-    if (!cloudJde()) return Promise.resolve(false);
+    if (!cloudNahratJde()) return Promise.resolve(false);
     cloudBezi[id] = "Hudba čeká na uložení do cloudu…";
     cloudFronta = cloudFronta.then(function () { return cloudUlozTed(id, blob, puvodni); }).catch(function () {});
     return cloudFronta;
@@ -8805,6 +8830,7 @@ onnxruntime-web/dist/ort.wasm.bundle.min.mjs:
     setN(); on(d, 'input[name="pz-v"]', "change", setN);
     if ($("pz-ok")) $("pz-ok").addEventListener("click", async function () {
       var v = vyb(), st = $("pz-st2"), sk = $("pz-sauna").value, nazev = $("pz-nazev").value.trim() || "Převzatá show", btn = this;
+      if (!mistoNaShow()) return;
       btn.disabled = true; st.textContent = "Převádím…";
       try {
         var pr = PR.prevezmi(Z.files, v === "t" ? { osy: [], tlacitka: true } : { osy: [Z.osy[+v.slice(1)].cesta] }, Z.prof, IMP.roleOfText);
