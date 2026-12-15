@@ -4810,12 +4810,12 @@ var GlowPribeh = (function () {
   // paid program: generator + recipe live on the server (klient.js); the claude.ai workshop and old builds still run core.js locally
   var K = window.SvetlaKlient, REMOTE = !!(K && K.zapnuto()), C = REMOTE ? K : (window.SvetlaCore || K), IMP = window.SvetlaImport;
   var ROLE = ["STENY", "KAMNA", "SPOTY", "LAVICE", "VODA"];
-  var ROLE_CZ = { STENY: "Stěny", KAMNA: "Kamna", SPOTY: "Spoty", LAVICE: "Lavice", VODA: "Voda" };
+  var ROLE_CZ = { STENY: "Stěny", KAMNA: "Kamna", SPOTY: "Spoty", LAVICE: "Lavice", VODA: "H2O" };
   var ROLE_HL = { STENY: "Hlavní světla", LAVICE: "Kulisa", SPOTY: "Kulisa", VODA: "Efekt", KAMNA: "Klidná" };
   var ROLE_CO = { STENY: "nesou barvu scény, putují dokola a hrají do rytmu", LAVICE: "barva středu, jemně se zpěvem", SPOTY: "barva středu, jemně s harmonií", VODA: "klidná barva, naplno jen na dropech", KAMNA: "jen pomalu dýchají, vždy teplá barva" };
   var ROLE_COL = { STENY: "#FF8A3D", KAMNA: "#FF4D3D", SPOTY: "#5AA8FF", LAVICE: "#7EE2B0", VODA: "#3DE0E0", NEZ: "#666B75" };
-  var LANES = [["STĚNY", "w"], ["LAVICE", "lav"], ["KAMNA", "kam"], ["SPOTY", "spo"], ["VODA", "voda"]];
-  var KLIC_SK = { w: "STENY", lav: "LAVICE", kam: "KAMNA", spo: "SPOTY", voda: "VODA" }, JMENO_SK = { STENY: "Stěny", LAVICE: "Lavice", KAMNA: "Kamna", SPOTY: "Spoty", VODA: "Voda" };
+  var LANES = [["STĚNY", "w"], ["LAVICE", "lav"], ["KAMNA", "kam"], ["SPOTY", "spo"], ["H2O", "voda"]];
+  var KLIC_SK = { w: "STENY", lav: "LAVICE", kam: "KAMNA", spo: "SPOTY", voda: "VODA" }, JMENO_SK = { STENY: "Stěny", LAVICE: "Lavice", KAMNA: "Kamna", SPOTY: "Spoty", VODA: "H2O" };
   var CHOVANI_JMENA = [["", "Automaticky"], ["stoji", "Stojí"], ["dech", "Pomalu dýchá"], ["bici", "Bliká na bicí"], ["strida_uder", "Střídá barvy na každý úder"], ["strida_takt", "Střídá barvy na každý takt"]];
   var TYPY = { drop: "Drop", nastup: "Nástup", zklidneni: "Zklidnění" };
   var PO_KONCI = { scena: "99-DEKUJI", fade_ms: 3000, fade_in: 300, vypnout_po_s: 65,
@@ -4837,6 +4837,27 @@ var GlowPribeh = (function () {
   function hudbaCesta(show) { return cistaCesta(show.hudbaCesta || "Music/" + (show.hudba || "show.wav")); }
   function slug(s) { return C.ascii(String(s || "")).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "x"; }
   function when(iso) { if (!iso) return ""; var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }); }
+  // a clear confirmation bubble at the top of the screen: what finished and where to go on (optional button)
+  function toast(t, opt) {
+    opt = opt || {}; var el = $("toast");
+    if (!el) { el = document.createElement("div"); el.id = "toast"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+      el.style.cssText = "position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9999;max-width:min(560px,92vw);padding:12px 16px;border-radius:14px;font-size:15px;line-height:1.35;box-shadow:0 10px 30px rgba(0,0,0,.45);display:none;align-items:center;gap:12px;flex-wrap:wrap";
+      document.body.appendChild(el); }
+    var chyba = opt.chyba;
+    el.style.background = chyba ? "#3a1418" : "#12301f"; el.style.border = "1px solid " + (chyba ? "#e0533d" : "#4ade80"); el.style.color = "#fff";
+    el.innerHTML = '<span style="font-size:20px" aria-hidden="true">' + (chyba ? "⚠️" : "✅") + '</span><span style="flex:1 1 200px">' + esc(t) + '</span>' +
+      (opt.tlacitko ? '<button type="button" class="btn small primary" id="toastGo">' + esc(opt.tlacitko) + '</button>' : '') + '<button type="button" class="btn small" id="toastX" aria-label="Zavřít">✕</button>';
+    el.style.display = "flex";
+    var zavri = function () { el.style.display = "none"; clearTimeout(toast._t); };
+    $("toastX").onclick = zavri;
+    if ($("toastGo")) $("toastGo").onclick = function () { zavri(); try { opt.akce(); } catch (e) {} };
+    clearTimeout(toast._t); toast._t = setTimeout(zavri, opt.ms || (opt.tlacitko ? 12000 : 6000));
+  }
+  function ukazNa(el) { if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  window.addEventListener("beforeunload", function (e) {   // music still going up to the cloud: leaving now would lose it
+    if (typeof cloudBezi === "undefined" || !Object.keys(cloudBezi).some(function (k) { return cloudBezi[k]; })) return;
+    e.preventDefault(); e.returnValue = "Hudba se ještě nahrává do cloudu.";
+  });
   function setStatus(t, ok) { var s = $("status"); s.textContent = t; s.className = "status" + (ok ? " ok" : ""); }
   function errText(e) { return e && e.code === "unavailable" ? "spojení vypadlo, zkus to za chvíli" : (e && (e.message || e.code)) || "chyba"; }
   function zvukProVideo() {   // the music as a stream for the video; the element keeps playing to the speakers too
@@ -5062,13 +5083,13 @@ var GlowPribeh = (function () {
   var planCache = { key: "", res: null };
   function serverData(inp) { return { show: inp.show, sauna: inp.sauna, rozbor: inp.rozbor }; }
   function getPlan(show) {   // -> Promise of {plan, rep, sauna}; on the server in the paid program
-    var key = JSON.stringify([show.varianta, show.casti, show.dropy, show.barvyDropu, show.maxJas, show.styl, show.momenty, show.sauna, (G.sauny[show.sauna] || {}).upraveno, show.delka]);
+    var key = JSON.stringify([show.vypnuta, show.varianta, show.casti, show.dropy, show.barvyDropu, show.maxJas, show.styl, show.momenty, show.sauna, (G.sauny[show.sauna] || {}).upraveno, show.delka]);
     if (planCache.key === key && planCache.res) return planCache.res;
     var p;
     try {
       var inp = buildInput(show);
-      p = REMOTE ? K.zavolej(Object.assign({ akce: "nahled" }, serverData(inp))).then(function (j) { return { plan: j.plan, rep: j.rep, sauna: inp.sauna }; })
-        : Promise.resolve(C.vyrob(inp));
+      p = (REMOTE ? K.zavolej(Object.assign({ akce: "nahled" }, serverData(inp))).then(function (j) { return { plan: j.plan, rep: j.rep, sauna: inp.sauna }; })
+        : Promise.resolve(C.vyrob(inp))).then(function (res) { return upravPlan(res, show); });
     } catch (e) { p = Promise.reject(e); }
     p.catch(function () { if (planCache.res === p) planCache = { key: "", res: null }; });
     planCache = { key: key, res: p }; return p;
@@ -5078,7 +5099,85 @@ var GlowPribeh = (function () {
       var inp = buildInput(show, v);
       if (!REMOTE) { var r = C.vyrob(inp); return { r: r, chk: C.validate(r.files, r.tmlPath, r.sauna.klidnaId()) }; }
       return K.zavolej(Object.assign({ akce: "balicek", verze: v }, serverData(inp))).then(function (j) { return { r: { files: j.files, tmlPath: j.tmlPath, rep: j.rep }, chk: j.kontrola }; });
+    }).then(function (x) { if (x.r && x.r.files) x.r.files = dokonciBalicek(x.r.files, x.r.tmlPath, show); return x; });
+  }
+  // lights the author switched off for the whole show (show.vypnuta = fixture ids)
+  function vypnutaSvetla(show) { var SA = G.sauny[show.sauna], ok = {}; if (!SA || !SA.skupiny) return [];
+    Object.keys(SA.skupiny).forEach(function (g) { (SA.skupiny[g].svetla || []).forEach(function (f) { ok[f[0]] = 1; }); });
+    return (show.vypnuta || []).filter(function (id) { return ok[id]; }); }
+  function reEsc(x) { return String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function upravPlan(res, show) {   // the preview shows switched-off lights dark
+    var off = vypnutaSvetla(show); if (!off.length || !res || !res.plan) return res;
+    Object.keys(res.plan).forEach(function (seg) { (res.plan[seg].udalosti || []).forEach(function (ev) { (ev.steps || []).forEach(function (st) {
+      off.forEach(function (id) { if (st[2] && st[2][id]) st[2][id] = st[2][id].map(function () { return 0; }); }); }); }); });
+    return res;
+  }
+  /* finishing touches on the QuickDMX files, for every show:
+     1) switched-off lights: 0 on all their channels in every scene, left out of the generator (.gpj) files
+     2) a clean start: the first scene of every row writes every channel of every light (also the ones it never lights, as 0)
+        and cuts to its first look instead of a short fade from whatever QuickDMX showed before (Live buttons, the last show):
+        those leftovers fading out under the new scene made the lights flicker for the first second or two */
+  function dokonciBalicek(files, tmlPath, show) {
+    var out = Object.assign({}, files), SA = G.sauny[show.sauna] || {}, off = vypnutaSvetla(show), M = {};
+    Object.keys(SA.skupiny || {}).forEach(function (g) { (SA.skupiny[g].svetla || []).forEach(function (f) { M[f[0]] = f[2]; }); });
+    Object.keys(out).forEach(function (p) {
+      var t = out[p]; if (typeof t !== "string") return;
+      if (/\.scex$/i.test(p) && off.length) off.forEach(function (id) {
+        t = t.replace(new RegExp('(<Fixture id="' + reEsc(id) + '">)([\\s\\S]*?)(</Fixture>)', "g"), function (_, a, b, c) { return a + b.replace(/value="\d+"/g, 'value="0"') + c; });
+      });
+      if (/\.gpj$/i.test(p) && off.length) {
+        var sek = [], cur = null; t.replace(/^\uFEFF/, "").split("\r\n").forEach(function (l) { if (/^\[.+\]$/.test(l)) { cur = [l]; sek.push(cur); } else if (cur) cur.push(l); else sek.push([l]); });
+        var nf = 0; sek = sek.filter(function (q) { if (!/^\[Fixture_\d+\]$/.test(q[0])) return true; var idl = q.filter(function (l) { return /^ID = /.test(l); })[0]; return !(idl && off.indexOf(idl.slice(5)) >= 0); })
+          .map(function (q) { if (/^\[Fixture_\d+\]$/.test(q[0])) { q = q.slice(); q[0] = "[Fixture_" + (nf++) + "]"; } return q; });
+        t = "\uFEFF" + [].concat.apply([], sek).join("\r\n");
+      }
+      out[p] = t;
     });
+    // first scene of every light row
+    var tml = out[tmlPath]; if (typeof tml !== "string") return out;
+    var prvni = {}; tml.split("[Event_").slice(1).forEach(function (ev) {
+      var ix = (ev.match(/TimeLineIndex = (\d+)/) || [])[1], cesta = (ev.match(/Path = (.+)/) || [])[1], st = (ev.match(/StartTime = (.+)/) || [])[1];
+      if (!ix || ix === "2" || !cesta || prvni[ix]) return; prvni[ix] = cesta.trim();
+      if (!/^0:00:00\.0/.test(st || "")) prvni[ix] = "-";
+    });
+    Object.keys(prvni).forEach(function (ix) {
+      var p = "scenes/" + prvni[ix]; if (!/\.scex$/i.test(p) || typeof out[p] !== "string") return;
+      var t = out[p], fxs = [], kn = {};
+      t.replace(/<Fixture id="([^"]+)" name="[^"]*" model="([^"]*)"\/>/g, function (_, id, model) { fxs.push(id); kn[id] = (((SA.modely || {})[model] || {}).kanaly) || []; return ""; });
+      var kroky = t.split("<Step ");
+      kroky = kroky.map(function (k, i) {
+        if (!i) return k;
+        fxs.forEach(function (id) {
+          var ch = kn[id]; if (!ch.length) return;
+          var re = new RegExp('<Fixture id="' + reEsc(id) + '">[\\s\\S]*?</Fixture>'), m = k.match(re), ma = {};
+          if (m) m[0].replace(/<Channel index="(\d+)"/g, function (_, c) { ma[c] = 1; return ""; });
+          var chyb = ch.map(function (nm, c) { return ma[c] ? "" : '        <Channel index="' + c + '" name="' + nm + '" value="0"/>\r\n'; }).join("");
+          if (!chyb) return;
+          if (m) k = k.replace(re, m[0].replace(/ *<\/Fixture>$/, chyb + "      </Fixture>"));
+          else k = k.replace("    </Step>", '      <Fixture id="' + id + '">\r\n' + chyb + '      </Fixture>\r\n    </Step>');
+        });
+        if (i === 1) k = k.replace(/ fade="1"/g, "");   // the very first look comes in at once
+        return k;
+      });
+      out[p] = kroky.join("<Step ");
+    });
+    return out;
+  }
+  // the music row of the timeline gets the real length of the WAV (as QuickDMX writes it itself)
+  function delkaHudbyVOse(tml, wav) {
+    if (typeof tml !== "string" || !wav || !(wav.size > 44)) return tml;
+    var s = (wav.size - 44) / 4 / 44100, h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = (Math.floor((s % 60) * 10) / 10).toFixed(1);
+    if (x.length < 4) x = "0" + x;
+    return tml.replace(/(\[Event_0\]\r\nTimeLineIndex = 2\r\nStartTime = [^\r]*\r\nPath = [^\r]*\r\nLength = )[^\r]*/, "$1" + h + ":" + (m < 10 ? "0" : "") + m + ":" + x);
+  }
+  async function stejnyWav(a, b) {   // same size and the same bytes at a few places = the same music
+    if (!a || !b || a.size !== b.size) return false;
+    var mista = [0, Math.floor(a.size / 3), Math.floor(a.size / 2), Math.max(0, a.size - 65536)];
+    for (var i = 0; i < mista.length; i++) {
+      var x = new Uint8Array(await a.slice(mista[i], mista[i] + 65536).arrayBuffer()), y = new Uint8Array(await b.slice(mista[i], mista[i] + 65536).arrayBuffer());
+      if (x.length !== y.length) return false; for (var j = 0; j < x.length; j++) if (x[j] !== y[j]) return false;
+    }
+    return true;
   }
   function serverChyba(e) {   // text for the user; a lost login sends them to the login screen
     if (e && e.kod === "odhlasen") { setTimeout(function () { loginPage(e.message); }, 0); }
@@ -6564,8 +6663,8 @@ var GlowPribeh = (function () {
       await G.db.doc("hudba/" + id).set(doc); G.hudba[id] = doc;
       ulozHudbu(id, wav, doc.nazev, doc.nahrano);
       if (stara && stara.soubor && stara.soubor !== soubor && !jinaShowMa(stara.soubor, id)) K.hudbaSmaz(stara.soubor).catch(function () {});
-      cloudInfo(id, null, "hotovo"); setStatus("Hudba uložená v cloudu s show", true);
-    } catch (e) { cloudInfo(id, "Hudbu se nepodařilo uložit do cloudu: " + errText(e) + " Zůstává v tomhle zařízení, zkusím to při dalším otevření show.", "hotovo"); }
+      cloudInfo(id, null, "hotovo"); setStatus("Hudba uložená v cloudu s show", true); toast("Nahrávání hudby do cloudu dokončeno: „" + (show.nazev || "show") + "“ má hudbu uloženou i v cloudu.");
+    } catch (e) { cloudInfo(id, "Hudbu se nepodařilo uložit do cloudu: " + errText(e) + " Zůstává v tomhle zařízení, zkusím to při dalším otevření show.", "hotovo"); toast("Hudbu se nepodařilo nahrát do cloudu (" + errText(e) + "). Zůstává v tomhle zařízení, zkusím to znovu při dalším otevření show.", { chyba: true, ms: 12000 }); }
   }
   function cloudStahni(id, c) {
     if (stahuji[id]) return stahuji[id];
@@ -6577,7 +6676,7 @@ var GlowPribeh = (function () {
         var w = await window.GlowgussHudba.obnov(b, c);
         ulozHudbu(id, w, c.nazev || "hudba", c.nahrano);
         if ((location.hash || "").indexOf("#/show/" + id + "/") === 0 || P.id === id || !P.has) nastavHudbu({ id: id }, w, c.nazev || "hudba", true); else G.soubor[id] = w;
-        cloudInfo(id, null, "hotovo"); setStatus("Hudba stažená z cloudu", true);
+        cloudInfo(id, null, "hotovo"); setStatus("Hudba stažená z cloudu", true); toast("Hudba show je stažená z cloudu, můžeš pokračovat.");
         return true;
       } catch (e) { cloudInfo(id, "Hudbu z cloudu se nepodařilo stáhnout: " + errText(e), "hotovo"); return false; }
       finally { delete stahuji[id]; }
@@ -6758,6 +6857,7 @@ var GlowPribeh = (function () {
           await saveShow(show, fields);
           nastavHudbu(show, m.blob, nazev, false, puvodni);
           setStatus("Hudba rozebraná: " + nb + " beatů, " + tempa.join(" / ") + " BPM", true); route();
+          toast("Hudba je rozebraná (" + tempa.join(" / ") + " BPM). Pokračuj tady dalším krokem.", { tlacitko: "Pokračovat zde", akce: function () { var m = document.querySelector("main") || document.body; window.scrollTo({ top: 0, behavior: "smooth" }); ukazNa(m.querySelector(".btn.primary")); } });
     }
     function otevriStriznu(sList) {
       stop();
@@ -7283,7 +7383,7 @@ var GlowPribeh = (function () {
       '<div class="row tlbar" id="tlbar" style="margin-top:10px;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn small" data-z="in" title="Přiblížit (Ctrl + kolečko)">+ Přiblížit</button><button type="button" class="btn small" data-z="out">− Oddálit</button><button type="button" class="btn small" data-z="all">Celá show</button><button type="button" class="btn small" data-z="l" aria-label="Posunout pohled doleva">‹</button><button type="button" class="btn small" data-z="r" aria-label="Posunout pohled doprava">›</button><span class="note" id="tlinfo"></span></div>' +
       '<div class="tl' + (simple ? ' big' : '') + '" id="tl"></div>' + (showParts ? '<details class="more" id="celaShow" style="margin-top:14px"' + ((+show.maxJas && +show.maxJas < 1) || show.styl === "nasviceni" || show.styl === "divadlo" ? ' open' : '') + '><summary>Nastavení celé show (nejvyšší jas, styl)</summary><div class="field" style="margin-top:14px"><span class="lbl" id="jasL">Nejvyšší jas celé show</span><div class="sila" id="jas" role="group" aria-labelledby="jasL"></div><p class="note" style="margin-top:4px">Pro relaxační ceremoniál dej 40 % nebo méně: světla pak nikde nepřesáhnou tuhle hranici, nepulzují do rytmu a části se do sebe pomalu přelévají (až 20 s).</p></div><div class="field" style="margin-top:14px"><span class="lbl" id="stylL">Styl</span><div class="sila" id="styl" role="group" aria-labelledby="stylL"></div><p class="note" style="margin-top:4px">Divadlo: stěny drží jeden obraz celou část a mění se až s příběhem (nová část, moment), části se prolínají pomalu, lavice se mění jen jednou za takt. Dropy a momenty hrají naplno. Jen nasvícení: každá část má jednu klidnou barevnou scénu, světla nepulzují ani neputují. Momenty příběhu (záblesky, tma, restart) zůstávají.</p></div></details>' : '') + '</section>' +
       (mode === "nalada" ? '' : playerHTML(show, true)) + (showParts ? '<section class="card" id="partCard" style="margin-top:16px"></section>' : '') +
-      '</div><aside class="col-side">' + (showParts ? '<section class="card mini-nahled"><div class="row between"><h2>Náhled sauny</h2><span class="row" style="gap:8px;align-items:center"><span class="sub" id="mnCo"></span><button type="button" class="btn small" id="mnPlay">▶ Přehrát část</button></span></div><div class="stage stage-mini" id="miniStage"></div><p class="note" id="mnSt" style="margin-top:8px">Ukazuje přesně to, co právě hraje. Každá změna se tu ukáže za chvilku.</p><div id="varBox" style="margin-top:12px"></div></section>' : '') +
+      '</div><aside class="col-side">' + (showParts ? '<section class="card mini-nahled"><div class="row between"><h2>Náhled sauny</h2><span class="row" style="gap:8px;align-items:center"><span class="sub" id="mnCo"></span><button type="button" class="btn small" id="mnPlay">▶ Přehrát část</button></span></div><div class="stage stage-mini" id="miniStage"></div><p class="note" id="mnSt" style="margin-top:8px">Ukazuje přesně to, co právě hraje. Každá změna se tu ukáže za chvilku.</p><div id="varBox" style="margin-top:12px"></div><div id="svBox" style="margin-top:14px"></div></section>' : '') +
       (showDrops && !simple ? '<details class="card more" id="dropyBox"><summary><b>Dropy</b>&nbsp;<span class="sub">(místa naplno, ťukáním do hudby)</span></summary>' : '') +
       (showDrops ? '<section' + (simple ? ' class="card"' : '') + '><div class="row between"><h2>Dropy</h2>' : '<div hidden><div><h2></h2>') + '<span class="sub" id="dropCount"></span></div><div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">' +
       (simple ? '<div hidden>' : '<div>') + '<div class="seg" role="group" aria-label="Typ místa" id="typSeg"><button type="button" data-typ="drop" aria-pressed="true">Drop</button><button type="button" data-typ="nastup" aria-pressed="false">Nástup</button><button type="button" data-typ="zklidneni" aria-pressed="false">Zklidnění</button></div></div>' +
@@ -7308,6 +7408,26 @@ var GlowPribeh = (function () {
       $("varOrig").onclick = function (e) { e.preventDefault(); nastav(v === -1 ? 0 : -1); };
     }
     renderVar();
+    // every light of the sauna on its own: switch it off for the whole show (preview + QuickDMX files)
+    function renderVyp() {
+      var el = $("svBox"), SA = G.sauny[show.sauna]; if (!el) return;
+      if (!SA || !SA.skupiny) { el.innerHTML = ""; return; }
+      var off = vypnutaSvetla(show), gr = ROLE.filter(function (g) { return SA.skupiny[g] && (SA.skupiny[g].svetla || []).length; });
+      el.innerHTML = '<details class="more"' + (off.length || st.svOtev ? ' open' : '') + ' id="svDet"><summary><b>Světla v show</b>' + (off.length ? '&nbsp;· vypnuto ' + off.length : '') + '</summary>' +
+        '<p class="note" style="margin-top:6px">Klikni na světlo a vypneš ho (nebo zase zapneš) v celé show: v náhledu i v QuickDMX zůstane zhasnuté.</p>' +
+        gr.map(function (g) { var F = SA.skupiny[g].svetla;
+          return '<div style="margin-top:8px"><span class="lbl" style="display:block;margin-bottom:4px"><span class="dot" style="background:' + ROLE_COL[g] + ';vertical-align:-1px"></span> ' + esc(ROLE_CZ[g]) + '</span><div class="row" style="flex-wrap:wrap;gap:6px">' +
+            F.map(function (f) { var v = off.indexOf(f[0]) >= 0; return '<button type="button" class="chip sv-t" data-f="' + esc(f[0]) + '" aria-pressed="' + !v + '" title="' + (v ? 'Vypnuté v celé show, klikni pro zapnutí' : 'Svítí, klikni pro vypnutí v celé show') + '"' + (v ? ' style="opacity:.55;text-decoration:line-through"' : '') + '>' + (v ? '○ ' : '● ') + esc(f[1]) + '</button>'; }).join("") + '</div></div>'; }).join("") +
+        (off.length ? '<div class="row" style="margin-top:10px"><button type="button" class="btn small" id="svAll">Zapnout všechna světla</button></div>' : '') +
+        '<p class="note" style="margin-top:8px">Barvu a jas jednoho světla jen v určité části nastavíš v rozšířeném editoru: klikni na ose na políčko skupiny (stěny, lavice…) a otevři „Jednotlivá světla“.</p></details>';
+      $("svDet").addEventListener("toggle", function () { st.svOtev = this.open; });
+      var uloz = function (lst) { show.vypnuta = lst; saveShow(show, { vypnuta: lst }); all(); renderVyp(); };
+      on(el, ".sv-t", "click", function (e, b) { var id = b.dataset.f, lst = vypnutaSvetla(show).slice(), i = lst.indexOf(id);
+        if (i >= 0) lst.splice(i, 1); else lst.push(id); st.svOtev = true; uloz(lst);
+        toast(i >= 0 ? "Světlo „" + b.textContent.replace(/^[●○]\s*/, "") + "“ zase svítí." : "Světlo „" + b.textContent.replace(/^[●○]\s*/, "") + "“ je v celé show vypnuté. Nezapomeň světla znovu vyrobit a uložit do QuickDMX.", { ms: 5000 }); });
+      if ($("svAll")) $("svAll").onclick = function () { uloz([]); };
+    }
+    renderVyp();
     // play the selected part (with the music, or silently on the show clock when no music is in this browser)
     function hrajCast() { var x = partsT(show)[st.sel]; if (!x) return;
       if (st.hraje === x.i && isPlaying()) { pause(); st.hraje = null; } else { st.hraje = x.i; st.stop = x.b; seek(x.a); play(); }
@@ -7549,12 +7669,12 @@ var GlowPribeh = (function () {
         h.push('<details class="more"' + (upr || st.doladit ? ' open' : '') + ' id="dolad"><summary>Doladit barvy a pohyb' + (upr ? ' · upraveno' : '') + '</summary><div style="display:flex;flex-direction:column;gap:14px;margin-top:12px">');
         h.push('<div class="field"><span class="lbl">Barevný tón části</span><div class="chips"><button type="button" class="chip dl-b" data-b="" aria-pressed="' + !p.barva + '">Automaticky</button>');
         Object.keys(R.rodiny).forEach(function (k) { var f = R.rodiny[k]; h.push('<button type="button" class="chip dl-b" data-b="' + k + '" aria-pressed="' + (p.barva === k) + '"><span class="dot" style="background:' + hex(R.paleta[f.w[0]]) + '"></span>' + esc(f.nazev) + '</button>'); });
-        h.push('</div><p class="note">Ne jedna pevná barva: stěny, lavice, spoty a voda dostanou odstíny vybraného tónu a ty se dál hýbou podle Pohybu barvy. Kamna zůstanou teplá.</p></div>');
+        h.push('</div><p class="note">Ne jedna pevná barva: stěny, lavice, spoty a H2O dostanou odstíny vybraného tónu a ty se dál hýbou podle Pohybu barvy. Kamna zůstanou teplá.</p></div>');
         h.push('<div class="row" style="gap:12px;flex-wrap:wrap"><div class="field" style="flex:1 1 140px"><label class="lbl" for="dl-p">Pohyb barvy</label><select id="dl-p"><option value="">Automaticky</option>');
         Object.keys(R.pohyby).forEach(function (k) { h.push('<option value="' + k + '"' + (p.pohyb === k ? ' selected' : '') + '>' + esc(R.pohyby[k]) + '</option>'); });
         h.push('</select></div><div class="field" style="flex:1 1 140px"><label class="lbl" for="dl-h">Reakce na bicí</label><select id="dl-h">' + [["", "Automaticky"], ["bez", "Bez reakce"], ["jemne", "Jemně"], ["naplno", "Naplno"]].map(function (o) { return '<option value="' + o[0] + '"' + ((p.bici || "") === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join("") + '</select></div></div>');
         h.push('<div class="field"><label class="lbl" for="dl-gen">Plynulé stěny (generátor QuickDMX)</label><select id="dl-gen">' + [["", "Ne, stěny jdou po krocích do rytmu"], ["ohen", "Oheň"], ["vlna", "Vlna dokola"], ["dech", "Dýchání"]].map(function (o) { return '<option value="' + o[0] + '"' + ((p.gen || "") === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join("") +
-          '</select><p class="note">Barvy na stěnách plynule přelévá sám QuickDMX a kamna pomalu dýchají. Lavice a voda jdou dál do rytmu, dropy a momenty příběhu se do stěn vloží. Oheň bez vybraných barev je červená a oranžová.' + (p.gen && G.sauny[show.sauna] && !(G.sauny[show.sauna].adresy && Object.keys(G.sauny[show.sauna].adresy).length) ? ' <b>Glowguss zatím nezná DMX adresy světel této sauny.</b> Načte si je sám, až show jednou uložíš „rovnou do QuickDMX“, do té doby jdou stěny po krocích.' : '') + '</p></div>');
+          '</select><p class="note">Barvy na stěnách plynule přelévá sám QuickDMX a kamna pomalu dýchají. Lavice a H2O jdou dál do rytmu, dropy a momenty příběhu se do stěn vloží. Oheň bez vybraných barev je červená a oranžová.' + (p.gen && G.sauny[show.sauna] && !(G.sauny[show.sauna].adresy && Object.keys(G.sauny[show.sauna].adresy).length) ? ' <b>Glowguss zatím nezná DMX adresy světel této sauny.</b> Načte si je sám, až show jednou uložíš „rovnou do QuickDMX“, do té doby jdou stěny po krocích.' : '') + '</p></div>');
         if (p.pohyb === "vlneni" || p.pohyb === "dva_svety" || p.gen) h.push('<div class="field"><label class="lbl" for="dl-b2">Druhá barva stěn (' + (p.gen ? 'stěny do ní plynule přecházejí' : p.pohyb === "vlneni" ? 'vlna se do ní přelévá' : 'druhá půlka sauny') + ')</label><select id="dl-b2"><option value="">Žádná</option>' +
           Object.keys(R.barvyJmena || {}).filter(function (c) { return c !== "OFF"; }).map(function (c) { return '<option value="' + c + '"' + (p.barva2 === c ? ' selected' : '') + '>' + esc(R.barvyJmena[c]) + '</option>'; }).join("") + '</select><p class="note">Doplňkové barvy (modrá a zlatá, zelená a růžová) se v sauně slijí do bílé, takže je program nepustí vedle sebe a nechá jen první.</p></div>');
         var SB = p.stridaniBarvy || [];
@@ -7563,8 +7683,8 @@ var GlowPribeh = (function () {
               return '<button type="button" class="sw dl-sw" data-c="' + c + '" aria-pressed="' + (ix >= 0) + '" title="' + esc(R.barvyJmena[c]) + '" aria-label="' + esc(R.barvyJmena[c]) + '" style="background:' + hex(R.paleta[c]) + ';color:#111;font-weight:700;font-size:13px">' + (ix >= 0 ? ix + 1 : '') + '</button>'; }).join("") + '</div><p class="note" style="margin-top:6px">' + (SB.length >= 2 ? 'Pořadí: ' + SB.map(function (c) { return esc(R.barvyJmena[c] || c); }).join(" → ") + '. Lavice a spoty jsou vždy o barvu napřed, kamna se nemění.' : 'Klikáním vyber aspoň 2 barvy v pořadí, jak se mají střídat. Bez výběru se střídá červená, fialová, modrá, tyrkysová…') + '</p>' : '') + '</div>');
         var SA = G.sauny[show.sauna], maG = function (g) { var k = SA && SA.skupiny && SA.skupiny[g]; return !SA || !SA.skupiny || (k && (k.svetla || []).length); };
         var skup = (p.skupiny && Object.keys(p.skupiny).length);
-        h.push('<details class="more"' + (skup ? ' open' : '') + '><summary>Jiná barva pro jednotlivá světla' + (skup ? ' · upraveno' : '') + '</summary><div class="field" style="margin-top:10px"><div style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center">');
-        [["STENY", "Stěny"], ["LAVICE", "Lavice"], ["SPOTY", "Spoty"], ["VODA", "Voda"], ["KAMNA", "Kamna"]].filter(function (g) { return maG(g[0]); }).forEach(function (g) {
+        h.push('<details class="more"' + (skup ? ' open' : '') + '><summary>Jiná barva pro skupiny světel' + (skup ? ' · upraveno' : '') + '</summary><div class="field" style="margin-top:10px"><div style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center">');
+        [["STENY", "Stěny"], ["LAVICE", "Lavice"], ["SPOTY", "Spoty"], ["VODA", "H2O"], ["KAMNA", "Kamna"]].filter(function (g) { return maG(g[0]); }).forEach(function (g) {
           var cur = (p.skupiny || {})[g[0]] || "", lst = g[0] === "KAMNA" ? R.teple : Object.keys(R.barvyJmena);
           h.push('<label for="dl-g-' + g[0] + '" class="note">' + g[1] + '</label><select id="dl-g-' + g[0] + '" class="dl-g" data-g="' + g[0] + '"><option value="">Automaticky</option>' +
             lst.map(function (c) { return '<option value="' + c + '"' + (cur === c ? ' selected' : '') + '>' + esc(R.barvyJmena[c] || c) + '</option>'; }).join("") + (cur && cur.charAt(0) === "#" ? '<option value="' + esc(cur) + '" selected>vlastní ' + esc(cur) + '</option>' : '') + '</select>');
@@ -8266,7 +8386,7 @@ var GlowPribeh = (function () {
           var bj = function (b) { return '<span class="dot" style="background:' + hex(G.recept.paleta[b]) + '"></span>' + esc(G.recept.barvyJmena[b] || b); };
           var chg = (n.emoce !== x.p.emoce ? esc(emJm(x.p.emoce)) + ' → <b>' + esc(emJm(n.emoce)) + '</b>' : esc(emJm(x.p.emoce))) + (n.sila && n.sila !== +x.p.sila ? ' · síla ' + x.p.sila + ' → <b>' + n.sila + '</b>' : '') +
             (n.pohyb ? ' · ' + esc((G.recept.pohyby || {})[n.pohyb] || n.pohyb) : '') + (n.stridani ? ' · střídání barev ' + (n.stridaniTakty ? (n.stridaniTakty === 1 ? 'každý takt' : 'každé ' + n.stridaniTakty + ' takty') : 'každé ' + n.stridani + ' s') + (n.stridaniBarvy ? ' (' + n.stridaniBarvy.map(function (c) { return (G.recept.barvyJmena || {})[c] || c; }).join(" → ") + ')' : '') : '') +
-            ((n.scena && Object.keys(n.scena).length) ? '<br><span class="note">' + [["STENY", "stěny"], ["LAVICE", "lavice"], ["SPOTY", "spoty"], ["VODA", "voda"], ["KAMNA", "kamna"]].filter(function (g) { return n.scena[g[0]]; }).map(function (g) { return g[1] + ' ' + bj(n.scena[g[0]]); }).join(' · ') + '</span>' : '');
+            ((n.scena && Object.keys(n.scena).length) ? '<br><span class="note">' + [["STENY", "stěny"], ["LAVICE", "lavice"], ["SPOTY", "spoty"], ["VODA", "H2O"], ["KAMNA", "kamna"]].filter(function (g) { return n.scena[g[0]]; }).map(function (g) { return g[1] + ' ' + bj(n.scena[g[0]]); }).join(' · ') + '</span>' : '');
           return '<div class="prop' + (n.hotovo ? " done" : "") + '"><div class="row between"><span class="sub" style="font-family:var(--f-num)">' + mmss(x.a) + '–' + mmss(x.b) + ' · píseň ' + x.p.pisen + '</span>' + (n.hotovo ? '<span class="badge' + (n.hotovo === "ano" ? " ok" : "") + '">' + (n.hotovo === "ano" ? "přijato" : "necháno") + '</span>' : '') + '</div>' +
             '<div class="row" style="gap:8px"><span class="dot" style="background:' + emColor(show, n.emoce, x.p.pisen) + '"></span><span>' + chg + '</span></div><p class="note">' + esc(n.proc) + (n.hlidano ? ' <i>(Náladu jsem nechal, v té části hrají bicí.)</i>' : '') + '</p>' + vw(n) +
             (n.hotovo ? '' : '<div class="row"><button class="btn small primary" data-k="' + k + '" data-a="ano">Přijmout</button><button class="btn small" data-k="' + k + '" data-a="ne">Nechat</button></div>') + '</div>';
@@ -8818,6 +8938,7 @@ var GlowPribeh = (function () {
         if (D.length) h.push((simple ? '<details class="more"><summary>Kontrola dropů bez poslouchání (' + D.length + ')</summary>' : '') + '<div><h3 style="margin-top:6px">Dropy: tvůj ťuk → světlo</h3><p class="note">Kontrola bez poslouchání: kdy jsi ťukl a na kterém beatu bouchne světlo naplno.</p><div class="scroll"><table class="t"><thead><tr><th>#</th><th>Tvůj ťuk</th><th>Světlo naplno</th><th>Píseň</th><th>Barva</th></tr></thead><tbody>' +
           D.map(function (d, i) { var c = barvaDropuShow(show, d.pisen); return '<tr><td>' + (i + 1) + '</td><td class="n">' + esc(d.milan || "–") + '</td><td class="n">' + fmt(d.beat_s, true) + (drops[d.beat_s] ? "" : ' <span class="badge">nepoužit</span>') + '</td><td>' + d.pisen + '</td><td><span class="dot" style="background:' + hex(G.recept.paleta[c] || [0, 0, 0]) + ';vertical-align:-1px"></span> ' + esc(c) + '</td></tr>'; }).join("") + '</tbody></table></div></div>' + (simple ? '</details>' : ''));
         out.innerHTML = h.join("");
+        if (chk.nalezu === 0) { toast("Světla jsou vyrobená a zkontrolovaná. Pokračuj tady: " + (slozkaJde() ? "Uložit rovnou do QuickDMX." : "Stáhnout zip."), { tlacitko: "Pokračovat zde", akce: function () { ukazNa($("p-qd") || $("p-dl")); } }); ukazNa($("p-qd") || $("p-dl")); }
         if ($("p-dl")) $("p-dl").addEventListener("click", download);
         if ($("p-qd")) $("p-qd").addEventListener("click", function () { doSlozky(false); });
         }
@@ -8835,8 +8956,13 @@ var GlowPribeh = (function () {
           if (!ma && !(await potvrd("Ve složce „" + dir.name + "“ není scenes ani Live, nevypadá jako projekt QuickDMX. Uložit světla přesto sem?", "Uložit sem"))) { s.textContent = ""; return; }
           await ulozSlozku(show.sauna, dir);
         }
-        var files = Object.assign({}, last.r.files), n = 0, mf = G.soubor[show.id];
-        if (mf && window.SvetlaAnalyza) { s.textContent = "Převádím hudbu na WAV pro QuickDMX…"; try { files[hudbaCesta(show)] = mf._hotovo ? mf : await window.SvetlaAnalyza.wav((await window.SvetlaAnalyza.nactiSoubor(mf)).puvodni); } catch (e) { mf = null; } }
+        var files = Object.assign({}, last.r.files), n = 0, mf = G.soubor[show.id], wavB = null, hudbaBeze = false, hp = hudbaCesta(show);
+        if (mf && window.SvetlaAnalyza) { s.textContent = "Převádím hudbu na WAV pro QuickDMX…"; try { wavB = mf._hotovo ? mf : await window.SvetlaAnalyza.wav((await window.SvetlaAnalyza.nactiSoubor(mf)).puvodni); } catch (e) { mf = null; } }
+        if (wavB) {
+          files[last.r.tmlPath] = delkaHudbyVOse(files[last.r.tmlPath], wavB);
+          // QuickDMX keeps the music file open after a stop: rewriting the same 100+ MB WAV under it broke reopening it. Same file already there = leave it alone.
+          try { var dm = dir; var hc = hp.split("/"); for (var q = 0; q < hc.length - 1; q++) dm = await dm.getDirectoryHandle(hc[q]); var stary = await (await dm.getFileHandle(hc[hc.length - 1])).getFile(); hudbaBeze = await stejnyWav(stary, wavB); } catch (e) { hudbaBeze = false; }
+        }
         var cesty = Object.keys(files).sort();
         for (var i = 0; i < cesty.length; i++) {
           var cast = cesty[i].split("/"), d = dir;
@@ -8844,8 +8970,15 @@ var GlowPribeh = (function () {
           var w = await (await d.getFileHandle(cast[cast.length - 1], { create: true })).createWritable(); await w.write(files[cesty[i]]); await w.close(); n++;
           if (i % 10 === 0) s.textContent = "Ukládám " + (i + 1) + " / " + cesty.length + "…";
         }
-        s.innerHTML = 'Uloženo do „' + esc(dir.name) + '“ (' + n + ' souborů' + (mf ? ', i s hudbou' : '') + '). V QuickDMX otevři časovou osu ' + esc(last.v) + '. <button type="button" class="btn small" id="p-qd2">Jiná složka</button>';
+        if (wavB && !hudbaBeze) {
+          s.textContent = "Ukládám hudbu…";
+          try { var dh = dir, hc2 = hp.split("/"); for (var q2 = 0; q2 < hc2.length - 1; q2++) dh = await dh.getDirectoryHandle(hc2[q2], { create: true });
+            var wh = await (await dh.getFileHandle(hc2[hc2.length - 1], { create: true })).createWritable(); await wh.write(wavB); await wh.close(); n++; }
+          catch (e) { s.textContent = "Světla jsou uložená, ale hudbu se nepodařilo přepsat (" + errText(e) + "). Nejspíš ji má otevřenou QuickDMX: zavři v něm časovou osu, nebo QuickDMX ukonči, a ulož znovu."; toast("Světla uložená, hudbu ale drží otevřenou QuickDMX. Zavři v QuickDMX časovou osu a ulož znovu.", { chyba: true, ms: 15000 }); return; }
+        }
+        s.innerHTML = 'Uloženo do „' + esc(dir.name) + '“ (' + n + ' souborů' + (mf ? (hudbaBeze ? ', hudba už tam byla stejná' : ', i s hudbou') : '') + '). V QuickDMX otevři časovou osu ' + esc(last.v) + '. <button type="button" class="btn small" id="p-qd2">Jiná složka</button>';
         $("p-qd2").addEventListener("click", function () { doSlozky(true); });
+        toast("Uloženo do QuickDMX (" + n + " souborů" + (mf ? (hudbaBeze ? ", hudba beze změny" : ", i s hudbou") : "") + "). V QuickDMX otevři časovou osu " + last.v + ".", { ms: 10000 });
         saveShow(show, { verze: nextVersion(last.v), posledniBalicek: { verze: last.v, kdy: new Date().toISOString() } });
       } catch (e) { s.textContent = e && e.name === "AbortError" ? "" : "Uložení do složky se nepovedlo: " + errText(e) + ". Použij Stáhnout zip."; }
     }
@@ -8858,14 +8991,14 @@ var GlowPribeh = (function () {
       var mf = G.soubor[show.id];
       if (mf && window.SvetlaAnalyza) {
         s.textContent = "Převádím hudbu na WAV pro QuickDMX…";
-        try { z.file(hudbaCesta(show), mf._hotovo ? mf : await window.SvetlaAnalyza.wav((await window.SvetlaAnalyza.nactiSoubor(mf)).puvodni)); }
+        try { var wz = mf._hotovo ? mf : await window.SvetlaAnalyza.wav((await window.SvetlaAnalyza.nactiSoubor(mf)).puvodni); z.file(hudbaCesta(show), wz); z.file(last.r.tmlPath, delkaHudbyVOse(last.r.files[last.r.tmlPath], wz)); }
         catch (e) { mf = null; }
         s.textContent = "Balím…";
       }
       try {
         var blob = await z.generateAsync({ type: "blob", compression: "DEFLATE" });
         await d.save({ filename: last.v + "_svetla.zip", data: blob });
-        s.textContent = mf ? "Uloženo i s hudbou." : "Uloženo."; saveShow(show, { verze: nextVersion(last.v), posledniBalicek: { verze: last.v, kdy: new Date().toISOString() } });
+        s.textContent = mf ? "Uloženo i s hudbou." : "Uloženo."; toast("Zip " + last.v + "_svetla.zip je stažený" + (mf ? " i s hudbou" : "") + ". Rozbal ho do složky projektu sauny."); saveShow(show, { verze: nextVersion(last.v), posledniBalicek: { verze: last.v, kdy: new Date().toISOString() } });
       } catch (e) { s.textContent = e && e.code === "declined" ? "Stažení zrušeno." : "Stažení se nepovedlo: " + errText(e); }
     }
     return {};
@@ -9070,7 +9203,7 @@ var GlowPribeh = (function () {
     if (!G.soubor[id] || P.id !== id) obnovHudbu(id).then(function (nova) { if (nova && location.hash === "#/show/" + id + "/prevod") route(); });
     if (!sauna) { view.innerHTML = '<div class="card empty">Sauna této show už neexistuje. <a href="#/">Zpět</a></div>'; return; }
     var mapa = Object.assign(PR.vychoziMapa(pr, sauna), show.mapa || {}), up = show.upravy || {}, res = PR.preved(pr, sauna, mapa, show.verze, null, up), T = pr.delka || 0, alive = true;
-    var JM = { STENY: "Stěny", KAMNA: "Kamna", SPOTY: "Spoty", LAVICE: "Lavice", VODA: "Voda" };
+    var JM = { STENY: "Stěny", KAMNA: "Kamna", SPOTY: "Spoty", LAVICE: "Lavice", VODA: "H2O" };
     var zdroje = PR.ROLE.filter(function (r) { return pr.pocty[r]; }), str = res.stranky, osa = res.plan.osy.length > 0;
     var upoz = [], presk = Object.keys(pr.preskoceno || {});
     var mak = presk.filter(function (p) { return /\.mac$/i.test(p); }), jine = presk.filter(function (p) { return !/\.mac$/i.test(p); });
@@ -9311,9 +9444,9 @@ var GlowPribeh = (function () {
           return '<div style="margin-top:10px"><b>' + (g === "STENY" ? "Hlavní světla (stěny)" : ROLE_CZ[g]) + '</b></div><div class="light"><span class="nm">Jas</span><select data-jas="' + g + '" aria-label="Jas ' + ROLE_CZ[g] + '">' + sel("jas", G1.jas, JAS) + '</select></div>' +
             (rych ? '<div class="light"><span class="nm">Nejkratší změna</span><select data-mk="' + g + '" aria-label="Nejkratší změna ' + ROLE_CZ[g] + '">' + sel("mk", G1.min_krok != null ? G1.min_krok : s.min_krok, MK) + '</select></div>' : ''); }).join("") +
 
-        '<p class="note" style="margin-top:10px">Nevíš, kolik tvoje světla stihnou? Stáhni test rychlosti: každá skupina zvlášť (stěny, pak lavice, pak voda…) 6× za sebou 8× blikne, pokaždé rychleji a jinou barvou. U každé skupiny vyber poslední barvu, kde jsi napočítal všech 8 bliknutí. Kamna se netestují, ta jen pomalu dýchají.</p>' +
+        '<p class="note" style="margin-top:10px">Nevíš, kolik tvoje světla stihnou? Stáhni test rychlosti: každá skupina zvlášť (stěny, pak lavice, pak H2O…) 6× za sebou 8× blikne, pokaždé rychleji a jinou barvou. U každé skupiny vyber poslední barvu, kde jsi napočítal všech 8 bliknutí. Kamna se netestují, ta jen pomalu dýchají.</p>' +
         '<div class="row" style="margin-top:8px"><button class="btn" id="sa-rych" type="button">Stáhnout test rychlosti</button><span class="sub" id="sa-rst"></span></div></section>');
-      h.push('<section class="card"><h2>Ruční ovládání v QuickDMX</h2><p class="note" style="margin-top:6px">Přidá do Live stránky s barvami pro každou skupinu (stěny, lavice, kamna, voda) a stránku Základ s hotovými obrazy: příchod hostů, po show, tma s kamny. Hodí se jako plán B, když se časová osa zasekne, nebo na improvizaci z mobilu. Na jedné stránce svítí vždy jen jedna barva a prolínají se 3 s. Druhým stiskem tlačítko zhasne. Bílá tam není, kamna mají jen teplé barvy.</p>' +
+      h.push('<section class="card"><h2>Ruční ovládání v QuickDMX</h2><p class="note" style="margin-top:6px">Přidá do Live stránky s barvami pro každou skupinu (stěny, lavice, kamna, H2O) a stránku Základ s hotovými obrazy: příchod hostů, po show, tma s kamny. Hodí se jako plán B, když se časová osa zasekne, nebo na improvizaci z mobilu. Na jedné stránce svítí vždy jen jedna barva a prolínají se 3 s. Druhým stiskem tlačítko zhasne. Bílá tam není, kamna mají jen teplé barvy.</p>' +
         (slozkaJde() ? '<div class="row" style="margin-top:12px"><button class="btn" id="sa-ruc" type="button">Uložit do QuickDMX</button><span class="sub" id="sa-rucst"></span></div>' : '<p class="note" style="margin-top:8px">Uložit rovnou do složky QuickDMX jde jen v Edge nebo Chrome na počítači.</p>') + '</section>');
       h.push('<section class="card"><h2>Test pořadí světel</h2><p class="note" style="margin-top:8px">Zip pro QuickDMX, kde světlo skupinu po skupině třikrát oběhne dokola v pořadí, jaké používá generátor. První světlo svítí zeleně, poslední červeně, ostatní modře, kamna celou dobu klidně svítí. V sauně hned uvidíš, kde kruh začíná a kterým směrem jde. Když to nesedí, pořadí stěn přehodíš šipkami výš.</p>' +
         '<div class="row" style="margin-top:12px"><button class="btn" id="sa-test" type="button">Stáhnout test pořadí</button><span class="sub" id="sa-tst"></span></div></section><section class="card"><h2>Správa</h2><div class="field" style="margin-top:10px"><label class="lbl" for="sa-nazev">Název</label><input type="text" id="sa-nazev" value="' + esc(s.nazev) + '"></div><div class="row" style="margin-top:12px">' +
