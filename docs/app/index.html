@@ -7387,11 +7387,17 @@ var GlowPribeh = (function () {
   }
   // DMX addresses of the lights in Milan's saunas (VF, srub) from their QuickDMX projects, for sauna profiles made before addresses were stored
   var ZNAME_ADRESY = {"1622639474":1,"1622639496":4,"1622639497":7,"1622639539":10,"1622639540":13,"1622639541":16,"1622639542":19,"1622639543":22,"1622639544":25,"1622639311":30,"1622639340":38,"1622639341":46,"1622639342":54,"1622639343":62,"1622639344":70,"1622639345":78,"1623063097":256,"1623063196":260,"1754650390":513,"1576703807":1,"1576704090":7,"1576704091":10,"1576704092":13,"1576704093":16,"1576704094":19,"1677674359":22,"1576704089":28,"1576705409":31,"1576705597":39,"1576705598":47,"1576705599":55,"1576705600":63,"1576705601":71,"1618927703":79,"1618927704":87,"1713444945":168,"1743620387":171,"1713444949":180,"1713444946":183,"1713444947":186,"1636931025":250,"1618928611":254,"1658581467":258,"1618928784":262};
+  var ZNAME_JMENA = [{"led rgb":1,"led rgb #2":4,"led rgb #3":7,"led rgb #3 #2":10,"led rgb #3 #3":13,"led rgb #3 #4":16,"led rgb #3 #5":19,"led rgb #3 #6":22,"led rgb #3 #7":25,"elementhex(8ch)":30,"elementhex(8ch) #2":38,"elementhex(8ch) #3":46,"elementhex(8ch) #4":54,"elementhex(8ch) #5":62,"elementhex(8ch) #6":70,"elementhex(8ch) #7":78,"h2o":256,"h2o #2":260,"rgb led":513},{"led strip":1,"led strip #3":7,"led strip #4":10,"led strip #5":13,"led strip #6":16,"led strip #7":19,"led strip stove":22,"led strip #2":28,"ledpar8ch":31,"ledpar8ch #2":39,"ledpar8ch #3":47,"ledpar8ch #4":55,"ledpar8ch #5":63,"ledpar8ch #6":71,"ledpar8ch #7":79,"ledpar8ch #8":87,"led strip #3 #2":168,"led strip #3 #2 #2":171,"led strip #3 #6":180,"led strip #3 #3":183,"led strip #3 #4":186,"zasuvky":250,"h2o eurolite small":254,"h2o eurolite small #3":258,"h2o eurolite small #2":262}];   // VF, srub: light name -> address
   async function doplnAdresy(show) {
     var SA = G.sauny[show.sauna];
     if (!SA || show.kroky === true || !chybiAdresy(SA).length) return;
     var a = Object.assign({}, SA.adresy || {}), z = false;
     Object.keys(SA.skupiny || {}).forEach(function (g) { (SA.skupiny[g].svetla || []).forEach(function (f) { if (!(+a[f[0]] > 0) && ZNAME_ADRESY[f[0]] > 0) { a[f[0]] = ZNAME_ADRESY[f[0]]; z = true; } }); });
+    // a copy of the project can give the lights new ids: then by name, but only when every light of the sauna is in that project's list
+    var vsech = []; Object.keys(SA.skupiny || {}).forEach(function (g) { (SA.skupiny[g].svetla || []).forEach(function (f) { vsech.push(f); }); });
+    ZNAME_JMENA.forEach(function (J) { if (!vsech.some(function (f) { return !(+a[f[0]] > 0); })) return;
+      if (!vsech.every(function (f) { return J[String(f[1] || "").trim().toLowerCase()] > 0; })) return;
+      vsech.forEach(function (f) { if (!(+a[f[0]] > 0)) { a[f[0]] = J[String(f[1]).trim().toLowerCase()]; z = true; } }); });
     if (z) { SA.adresy = a; planCache.key = ""; try { await G.db.doc("sauny/" + show.sauna).set(SA); } catch (e) {} }
     if (!chybiAdresy(SA).length || !slozkaJde()) return;
     try { var dir = await slozkaSauny(show.sauna); if (dir) await nactiAdresy(show, dir); } catch (e) {}
@@ -8950,7 +8956,7 @@ var GlowPribeh = (function () {
         if (REMOTE) out.innerHTML = baleni("Glowy balí tvoje světla…");
         vyrobBalicek(show, v).then(function (x) { hotovo(x.r, x.chk); }, function (e) { out.innerHTML = '<div class="badbox">' + (REMOTE ? "" : "Generátor skončil chybou: ") + esc(serverChyba(e)) + '</div>'; });
         function hotovo(r, chk) {
-        if (r.rep && r.rep.genBezAdres) setTimeout(function () { if ($("p-out")) $("p-out").insertAdjacentHTML("afterbegin", '<div class="warnbox adresy">' + (slozkaJde() ? 'Glowguss zatím nezná DMX adresy světel této sauny' + (function () { var ch = chybiAdresy(G.sauny[show.sauna]); return ch.length ? ' (chybí u ' + ch.length + ': ' + esc(ch.slice(0, 4).join(", ")) + (ch.length > 4 ? '…' : '') + ')' : ''; })() + '. Klikni na „Uložit rovnou do QuickDMX“: adresy si při tom načtu ze složky sauny a světla rovnou vyrobím znovu přes generátory.' : 'Světla jsou tentokrát po krocích, ne generátorem: Glowguss nezná DMX adresy světel této sauny. Ulož show jednou „rovnou do QuickDMX“ (Chrome nebo Edge) a vyrob ji znovu.') + '</div>'); }, 0);
+        if (r.rep && r.rep.genBezAdres) setTimeout(function () { if ($("p-out")) $("p-out").insertAdjacentHTML("afterbegin", '<div class="warnbox adresy">' + (slozkaJde() ? 'Glowguss (verze 18.12. b) zatím nezná DMX adresy světel této sauny' + (function () { var ch = chybiAdresy(G.sauny[show.sauna]); return ch.length ? ' (chybí u ' + ch.length + ': ' + esc(ch.slice(0, 4).join(", ")) + (ch.length > 4 ? '…' : '') + ')' : ''; })() + '. Klikni na „Uložit rovnou do QuickDMX“: adresy si při tom načtu ze složky sauny a světla rovnou vyrobím znovu přes generátory.' : 'Světla jsou tentokrát po krocích, ne generátorem: Glowguss nezná DMX adresy světel této sauny. Ulož show jednou „rovnou do QuickDMX“ (Chrome nebo Edge) a vyrob ji znovu.') + '</div>'); }, 0);
         var ms = Math.round(performance.now() - t0), nsc = r.files ? Object.keys(r.files).length - 1 : "–", drops = {}; r.rep.dropy.forEach(function (x) { drops[x] = 1; });
         var hits = {}; r.rep.hity.forEach(function (x) { hits[x] = 1; });
         last = { v: v, r: r, ok: chk.nalezu === 0 };
