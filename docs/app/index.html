@@ -7363,13 +7363,18 @@ var GlowPribeh = (function () {
   async function nactiAdresy(show, dir) {
     var SA = G.sauny[show.sauna]; nactiAdresy.duvod = ""; if (!SA || !dir || !chybiAdresy(SA).length) return false;
     try {
-      var fi = null;
-      for (var cesta of ["fixtures.ini", "3DView/fixtures.ini", "Editor/2DView/fixtures.ini"]) {   // the project's light list (also its copies for the 3D / 2D view)
-        try { var dd = dir, cc = cesta.split("/"); for (var q = 0; q < cc.length - 1; q++) dd = await dd.getDirectoryHandle(cc[q]);
-          var buf = new Uint8Array(await (await (await dd.getFileHandle(cc[cc.length - 1])).getFile()).arrayBuffer());
-          var u16 = buf.length > 1 && ((buf[0] === 0xFF && buf[1] === 0xFE) || (buf.length > 3 && buf[1] === 0 && buf[3] === 0));   // QuickDMX may save it as UTF-16
-          fi = new TextDecoder(u16 ? "utf-16le" : "utf-8").decode(buf); if (/address\s*=/.test(fi)) break; fi = null; } catch (e) {}
-      }
+      var fi = null, cte = async function (fh) { var buf = new Uint8Array(await (await fh.getFile()).arrayBuffer());
+        var u16 = buf.length > 1 && ((buf[0] === 0xFF && buf[1] === 0xFE) || (buf.length > 3 && buf[1] === 0 && buf[3] === 0));   // QuickDMX may save it as UTF-16
+        var t = new TextDecoder(u16 ? "utf-16le" : "utf-8").decode(buf); return /address\s*=/i.test(t) ? t : null; };
+      // the project's light list: fixtures.ini in the folder, else in its 3D / 2D view copies, else anywhere up to 3 folders deep (the project folder can sit inside the chosen one)
+      var hledej = async function (d, hl, jen) { var sub = [];
+        for await (var en of d.values()) { if (fi) return;
+          if (en.kind === "file" && /^fixtures\.ini$/i.test(en.name)) { try { fi = await cte(en); } catch (e) {} if (fi) return; }
+          else if (en.kind === "directory" && hl < 3 && !/^(scenes|music|pixels|screencontrol|standalone|fixtures|live)$/i.test(en.name)) sub.push(en); }
+        if (!jen) for (var i = 0; i < sub.length && !fi; i++) await hledej(sub[i], hl + 1, false);
+      };
+      try { await hledej(dir, 0, true); } catch (e) {}
+      if (!fi) try { await hledej(dir, 0, false); } catch (e) {}
       if (!fi) { nactiAdresy.duvod = "ve složce „" + dir.name + "“ jsem nenašel fixtures.ini se seznamem světel"; return false; }
       var podleId = {}, podleJmena = {};
       window.SvetlaImport.ini(fi).forEach(function (q) { if (+q.address > 0) { if (q.id) podleId[q.id] = +q.address; if (q.name) podleJmena[String(q.name).trim().toLowerCase()] = +q.address; } });
