@@ -7357,15 +7357,25 @@ var GlowPribeh = (function () {
     if (!h) return null;
     try { var q = await h.queryPermission({ mode: "readwrite" }); if (q !== "granted") q = await h.requestPermission({ mode: "readwrite" }); return q === "granted" ? h : null; } catch (e) { return null; }
   }
-  async function doplnAdresy(show) {   // generator files need the lights' DMX addresses: read them once from the sauna's QuickDMX folder
-    var SA = G.sauny[show.sauna];
-    if (!SA || (SA.adresy && Object.keys(SA.adresy).length) || show.kroky === true || !slozkaJde()) return;
+  // generator files need the lights' DMX addresses: read them from the sauna's QuickDMX folder (fixtures.ini) whenever a light of the sauna has none yet.
+  // Match by the light's id, else by its name (a copied project can have new ids).
+  function chybiAdresy(SA) { var a = (SA && SA.adresy) || {}, out = []; Object.keys((SA && SA.skupiny) || {}).forEach(function (g) { (SA.skupiny[g].svetla || []).forEach(function (f) { if (!(+a[f[0]] > 0)) out.push(f[1] || f[0]); }); }); return out; }
+  async function nactiAdresy(show, dir) {
+    var SA = G.sauny[show.sauna]; if (!SA || !dir || !chybiAdresy(SA).length) return false;
     try {
-      var dir = await slozkaSauny(show.sauna); if (!dir) return;
-      var fi = await (await (await dir.getFileHandle("fixtures.ini")).getFile()).text(), a = {};
-      window.SvetlaImport.ini(fi).forEach(function (q) { if (q.id && +q.address > 0) a[q.id] = +q.address; });
-      if (Object.keys(a).length) { SA.adresy = a; planCache.key = ""; await G.db.doc("sauny/" + show.sauna).set(SA); }
-    } catch (e) {}
+      var fi = await (await (await dir.getFileHandle("fixtures.ini")).getFile()).text(), podleId = {}, podleJmena = {};
+      window.SvetlaImport.ini(fi).forEach(function (q) { if (+q.address > 0) { if (q.id) podleId[q.id] = +q.address; if (q.name) podleJmena[String(q.name).trim().toLowerCase()] = +q.address; } });
+      var a = Object.assign({}, SA.adresy || {}), zmena = false;
+      Object.keys(SA.skupiny || {}).forEach(function (g) { (SA.skupiny[g].svetla || []).forEach(function (f) { if (+a[f[0]] > 0) return;
+        var x = podleId[f[0]] || podleJmena[String(f[1] || "").trim().toLowerCase()]; if (x > 0) { a[f[0]] = x; zmena = true; } }); });
+      if (!zmena) return false;
+      SA.adresy = a; planCache.key = ""; await G.db.doc("sauny/" + show.sauna).set(SA); return true;
+    } catch (e) { return false; }
+  }
+  async function doplnAdresy(show) {
+    var SA = G.sauny[show.sauna];
+    if (!SA || show.kroky === true || !chybiAdresy(SA).length || !slozkaJde()) return;
+    try { var dir = await slozkaSauny(show.sauna); if (dir) await nactiAdresy(show, dir); } catch (e) {}
   }
   async function ulozSlozku(id, h) { try { await idb(function (st) { return st.put(h, "sauna-" + id); }); } catch (e) {} }
   function saveShow(show, fields) { Object.assign(G.shows[show.id], clone(fields)); planCache.key = ""; return save("show/" + show.id, fields); }
@@ -8921,7 +8931,7 @@ var GlowPribeh = (function () {
         if (REMOTE) out.innerHTML = baleni("Glowy balí tvoje světla…");
         vyrobBalicek(show, v).then(function (x) { hotovo(x.r, x.chk); }, function (e) { out.innerHTML = '<div class="badbox">' + (REMOTE ? "" : "Generátor skončil chybou: ") + esc(serverChyba(e)) + '</div>'; });
         function hotovo(r, chk) {
-        if (r.rep && r.rep.genBezAdres) setTimeout(function () { if ($("p-out")) $("p-out").insertAdjacentHTML("afterbegin", '<div class="warnbox">Světla jsou tentokrát po krocích, ne generátorem: Glowguss nezná DMX adresy světel této sauny. Ulož show jednou „rovnou do QuickDMX“ do složky sauny a pak ji vyrob znovu, adresy si načtu sám.</div>'); }, 0);
+        if (r.rep && r.rep.genBezAdres) setTimeout(function () { if ($("p-out")) $("p-out").insertAdjacentHTML("afterbegin", '<div class="warnbox adresy">' + (slozkaJde() ? 'Glowguss zatím nezná DMX adresy světel této sauny' + (function () { var ch = chybiAdresy(G.sauny[show.sauna]); return ch.length ? ' (chybí u ' + ch.length + ': ' + esc(ch.slice(0, 4).join(", ")) + (ch.length > 4 ? '…' : '') + ')' : ''; })() + '. Klikni na „Uložit rovnou do QuickDMX“: adresy si při tom načtu ze složky sauny a světla rovnou vyrobím znovu přes generátory.' : 'Světla jsou tentokrát po krocích, ne generátorem: Glowguss nezná DMX adresy světel této sauny. Ulož show jednou „rovnou do QuickDMX“ (Chrome nebo Edge) a vyrob ji znovu.') + '</div>'); }, 0);
         var ms = Math.round(performance.now() - t0), nsc = r.files ? Object.keys(r.files).length - 1 : "–", drops = {}; r.rep.dropy.forEach(function (x) { drops[x] = 1; });
         var hits = {}; r.rep.hity.forEach(function (x) { hits[x] = 1; });
         last = { v: v, r: r, ok: chk.nalezu === 0 };
@@ -8955,6 +8965,10 @@ var GlowPribeh = (function () {
           var ma = false; for await (var k of dir.keys()) { if (k === "scenes" || k === "Live") { ma = true; break; } }
           if (!ma && !(await potvrd("Ve složce „" + dir.name + "“ není scenes ani Live, nevypadá jako projekt QuickDMX. Uložit světla přesto sem?", "Uložit sem"))) { s.textContent = ""; return; }
           await ulozSlozku(show.sauna, dir);
+        }
+        if (last.r.rep && last.r.rep.genBezAdres && await nactiAdresy(show, dir)) {   // the folder is open now: take the lights' addresses from it and make the show again with generators, nothing for the author to do
+          s.textContent = "Načetl jsem DMX adresy sauny, vyrábím světla znovu přes generátory…";
+          try { var x2 = await vyrobBalicek(show, last.v); if (x2.chk && x2.chk.nalezu === 0 && x2.r.files) { last.r = x2.r; var wb = $("p-out") && $("p-out").querySelector(".warnbox.adresy"); if (wb) wb.remove(); } } catch (e) {}
         }
         var files = Object.assign({}, last.r.files), n = 0, mf = G.soubor[show.id], wavB = null, hudbaBeze = false, hp = hudbaCesta(show);
         if (mf && window.SvetlaAnalyza) { s.textContent = "Převádím hudbu na WAV pro QuickDMX…"; try { wavB = mf._hotovo ? mf : await window.SvetlaAnalyza.wav((await window.SvetlaAnalyza.nactiSoubor(mf)).puvodni); } catch (e) { mf = null; } }
