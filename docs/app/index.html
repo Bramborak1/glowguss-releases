@@ -4834,7 +4834,8 @@ var GlowPribeh = (function () {
   // QuickDMX can't read diacritics in file names (shows them as _): every path we write is plain ASCII
   function bezDiak(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").replace(/[łŁ]/g, function (c) { return c === "ł" ? "l" : "L"; }); }
   function cistaCesta(s) { return bezDiak(s).replace(/[^A-Za-z0-9_.\/-]+/g, "_").replace(/_+/g, "_"); }
-  function hudbaCesta(show) { return cistaCesta(show.hudbaCesta || "Music/" + (show.hudba || "show.wav")); }
+  function sPriponou(p) { p = String(p || ""); return !p || /\/$/.test(p) || /\.(wav|mp3|flac|ogg|m4a|aac|wma|aif|aiff)$/i.test(p) ? p : p.replace(/\.+$/, "") + ".wav"; }   // a typed name without extension ("Em") -> "Em.wav", else Windows/QuickDMX see a plain "Soubor"
+  function hudbaCesta(show) { return sPriponou(cistaCesta(show.hudbaCesta || "Music/" + (show.hudba || "show.wav"))); }
   function slug(s) { return C.ascii(String(s || "")).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "x"; }
   function when(iso) { if (!iso) return ""; var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }); }
   // a clear confirmation bubble at the top of the screen: what finished and where to go on (optional button)
@@ -5284,7 +5285,7 @@ var GlowPribeh = (function () {
       if (!mistoNaShow()) return;
       var nazev = $("n-nazev").value.trim(); if (!nazev) { $("n-nazev").focus(); setStatus("Zadej název show"); return; }
       var id = slug(nazev), k = 2; while (G.shows[id]) id = slug(nazev) + "-" + (k++);
-      var sk = $("n-sauna").value, hud = cistaCesta($("n-hudba").value.trim()) || (C.ascii(nazev).toUpperCase().replace(/[^A-Z0-9]+/g, "_") + ".wav");
+      var sk = $("n-sauna").value, hud = sPriponou(cistaCesta($("n-hudba").value.trim())) || (C.ascii(nazev).toUpperCase().replace(/[^A-Z0-9]+/g, "_") + ".wav");
       var doc = { id: id, nazev: nazev, sauna: sk, saunaNazev: G.sauny[sk].nazev, hudba: hud, hudbaCesta: "Music/" + hud, delka: 0, konec: 0, pisne: [], casti: [], dropy: [], barvyDropu: {},
         nabehy: [], poKonci: PO_KONCI, verze: C.ascii(nazev).toUpperCase().replace(/[^A-Z0-9]+/g, "").slice(0, 16) + "1", upraveno: new Date().toISOString() };
       this.disabled = true;
