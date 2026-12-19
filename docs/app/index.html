@@ -5870,7 +5870,8 @@ var GlowPribeh = (function () {
   }
   async function obnovGlowcoiny() { if (!kredityViditelne()) return; try { var r = await K.zavolej({ akce: "kredity" }); glowcoinLista(r.kredity); return r; } catch (e) { return null; } }
   function kredityViditelne() { return false; }
-  function aiZapnuta() { return false; }   // 2026-12-14 Milan: also the free copy-paste AI route (own Claude) is hidden until the AI is finished   // 2026-12-14 Milan: AI generation + Glowcoins off for everyone until finished
+  function aiZapnuta() { return !!G.spravce; }   // 2026-12-19 Milan: AI edits (copy-paste via own Claude) back for the admin only; saunéři still without AI
+  function aiZapnutaDriv() { return false; }   // 2026-12-14 Milan: also the free copy-paste AI route (own Claude) is hidden until the AI is finished   // 2026-12-14 Milan: AI generation + Glowcoins off for everyone until finished
   function kredityViditelneDriv() { var f = null; try { f = localStorage.getItem("glowguss-kredity"); } catch (e) {} if (f === "ne") return false; return !!(G.spravce || f === "ano"); }   // 2026-12-01 Milan: back to free AI via own Claude for saunéři; Glowy AI + Glowcoins only for the admin (?glowcoiny=0 hides them for him too)
   var KR_DRUH = { dobiti: "dobití", prideleni: "přiděleno", cerpani: "AI návrh", vraceni: "vráceno", oprava: "oprava" };
   var KR_ZDROJ = { mesic: "v ceně licence", vlastni: "vlastní", centrum: "balík centra", centrum_mesic: "měsíční centra" };
