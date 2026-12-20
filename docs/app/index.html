@@ -6552,7 +6552,7 @@ var GlowPribeh = (function () {
     var adv = tabs.some(function (t) { return t[0] === tab; });
     if (!adv) return wizard(id, show, Math.max(1, Math.min(5, +String(tab).replace("krok", "") || 1)));
     var h = ['<div class="row between"><div><h1 class="page">' + esc(show.nazev) + '</h1><div class="sub">' + esc((G.sauny[show.sauna] || {}).nazev || show.sauna) + ' · ' + pisniText(show.pisne.length) + ' · ' + mmss(show.delka || 0) + '</div></div>' +
-      '<div class="row"><a class="btn small" href="#/show/' + esc(id) + '/krok1">Zpět do průvodce</a><a class="btn small" href="#/sauna/' + esc(show.sauna) + '">Sauna</a></div></div>',
+      '<div class="row"><button type="button" class="btn small" id="show-zpet">↶ Vrátit</button><a class="btn small" href="#/show/' + esc(id) + '/krok1">Zpět do průvodce</a><a class="btn small" href="#/sauna/' + esc(show.sauna) + '">Sauna</a></div></div>',
       '<p class="sub" style="margin:10px 0 0">Pokročilý režim: všechno najednou.</p><nav class="tabs" aria-label="Části show" style="margin-top:10px">' + tabs.map(function (t) { return '<a href="#/show/' + esc(id) + '/' + t[0] + '"' + (t[0] === tab ? ' aria-current="page"' : "") + '>' + t[1] + '</a>'; }).join("") + '</nav>'];
     if (!ready) {
       h.push('<div class="card empty">Tahle show ještě nemá rozebranou hudbu. Vyber skladbu v průvodci, krok 1 Hudba.</div>');
@@ -6589,7 +6589,7 @@ var GlowPribeh = (function () {
   ];
   function wizard(id, show, k) {
     var ready = !!G.rozbor[id] && show.casti.length && show.pisne.length, K = KROKY[k - 1];
-    var h = ['<div class="row between"><div><h1 class="page">' + esc(show.nazev) + '</h1><div class="sub">' + esc((G.sauny[show.sauna] || {}).nazev || show.sauna) + ' · ' + mmss(show.delka || 0) + '</div></div><a class="btn small" href="#/show/' + esc(id) + '/emoce">Pokročilý režim</a></div>'];
+    var h = ['<div class="row between"><div><h1 class="page">' + esc(show.nazev) + '</h1><div class="sub">' + esc((G.sauny[show.sauna] || {}).nazev || show.sauna) + ' · ' + mmss(show.delka || 0) + '</div></div><div class="row" style="gap:8px"><button type="button" class="btn small" id="show-zpet">↶ Vrátit</button><a class="btn small" href="#/show/' + esc(id) + '/emoce">Pokročilý režim</a></div></div>'];
     var vid = KROKY.map(function (x, i) { return i + 1; }).filter(function (n) { return !KROKY[n - 1].skryt || n === k; });   // the Dropy step lives in the advanced mode now (route krok3 still works)
     var dal = vid.filter(function (n) { return n > k; })[0], pred = vid.filter(function (n) { return n < k; }).pop();
     h.push('<ol class="steps" aria-label="Kroky">' + KROKY.map(function (x, i) { if (vid.indexOf(i + 1) < 0) return ""; return '<li><a href="#/show/' + esc(id) + '/krok' + (i + 1) + '"' + (i + 1 === k ? ' aria-current="step"' : '') + (i + 1 < k ? ' class="done"' : '') + '><span class="num">' + (i + 1 < k ? "✓" : vid.indexOf(i + 1) + 1) + '</span><span class="nm">' + x.n + '</span></a></li>'; }).join("") + '</ol>');
@@ -7454,7 +7454,45 @@ var GlowPribeh = (function () {
     try { var dir = await slozkaSauny(show.sauna); if (dir) await nactiAdresy(show, dir); } catch (e) {}
   }
   async function ulozSlozku(id, h) { try { await idb(function (st) { return st.put(h, "sauna-" + id); }); } catch (e) {} }
-  function saveShow(show, fields) { Object.assign(G.shows[show.id], clone(fields)); planCache.key = ""; return save("show/" + show.id, fields); }
+  // 2026-12-20 Milan B8: undo (last 30 changes of a show, kept in this browser) and saved versions (one per made package)
+  var HIST = {}, HIST_MAX = 30, HIST_POSL = {};
+  function histKlic(id, druh) { return "glowguss-" + druh + "-" + id; }
+  function histNacti(id, druh) { try { return JSON.parse(localStorage.getItem(histKlic(id, druh)) || "[]"); } catch (e) { return []; } }
+  function histUloz(id, druh, a) { for (var n = a.length; n >= 0; n--) { try { localStorage.setItem(histKlic(id, druh), JSON.stringify(a.slice(a.length - n))); return; } catch (e) {} } }
+  function histPridej(id) {
+    var cur = G.shows[id]; if (!cur) return;
+    var a = HIST[id] || (HIST[id] = histNacti(id, "zpet")), ted = Date.now(), posl = HIST_POSL[id] || 0;
+    HIST_POSL[id] = ted;
+    if (a.length && ted - posl < 1000) return;   // a burst of quick edits (dragging, typing) = one step back
+    a.push({ t: ted, s: clone(cur) }); if (a.length > HIST_MAX) a.splice(0, a.length - HIST_MAX); histUloz(id, "zpet", a);
+    zpetTlacitko(id);
+  }
+  function zpetTlacitko(id) { var b = $("show-zpet"); if (b) { var n = (HIST[id] || histNacti(id, "zpet")).length; b.disabled = !n; b.title = n ? "Vrátit poslední změnu (Ctrl+Z)" : "Zatím není co vrátit"; } }
+  function obnovShow(id, snap, hlaska) {
+    var pole = {}; Object.keys(snap).forEach(function (k) { if (k !== "id" && k !== "upraveno") pole[k] = snap[k]; });
+    Object.keys(G.shows[id]).forEach(function (k) { if (!(k in snap) && k !== "id" && k !== "upraveno") pole[k] = null; });
+    Object.assign(G.shows[id], clone(pole)); planCache.key = "";
+    return save("show/" + id, pole).then(function () { if (typeof toast === "function") toast(hlaska); route(); });
+  }
+  function zpetShow(id) {
+    var a = HIST[id] || (HIST[id] = histNacti(id, "zpet")); if (!a.length) { setStatus("Zatím není co vrátit", true); return; }
+    var x = a.pop(); histUloz(id, "zpet", a); obnovShow(id, x.s, "Vráceno o krok zpět (" + new Date(x.t).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" }) + ").");
+  }
+  function verzeUloz(id, nazev) {
+    var a = histNacti(id, "verze").filter(function (v) { return v.v !== nazev; });
+    a.push({ v: nazev, t: Date.now(), s: clone(G.shows[id]) }); if (a.length > 15) a.splice(0, a.length - 15); histUloz(id, "verze", a);
+  }
+  new MutationObserver(function () { var b = $("show-zpet"); if (!b || b.dataset.st) return; b.dataset.st = "1";
+    var m = location.hash.match(/^#\/show\/([^/]+)/); if (m) zpetTlacitko(decodeURIComponent(m[1])); }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("#show-zpet"); if (!b) return;
+    var m = location.hash.match(/^#\/show\/([^/]+)/); if (m) zpetShow(decodeURIComponent(m[1])); });
+  document.addEventListener("keydown", function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || String(e.key).toLowerCase() !== "z") return;
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    var m = location.hash.match(/^#\/show\/([^/]+)/); if (!m || !G.shows[decodeURIComponent(m[1])]) return;
+    e.preventDefault(); zpetShow(decodeURIComponent(m[1]));
+  });
+  function saveShow(show, fields) { histPridej(show.id); Object.assign(G.shows[show.id], clone(fields)); planCache.key = ""; return save("show/" + show.id, fields); }
 
   // ----- tab: emotions and drops (editor) -----
   // advanced mode: single lights of one group in one part (colour, second colour for alternating, brightness)
@@ -8999,7 +9037,20 @@ var GlowPribeh = (function () {
       '<p class="note" style="margin-top:8px">Nové jméno = stará verze v QuickDMX zůstane, můžeš přepínat a porovnat.</p>') + '<div id="p-out" style="margin-top:14px;display:flex;flex-direction:column;gap:12px"></div></section></div>' +
       '<aside class="col-side"><section class="card"><details><summary style="cursor:pointer"><h2 style="display:inline">Jak to dostat do sauny</h2></summary><ol class="note" style="padding-left:18px;margin:10px 0 0;display:flex;flex-direction:column;gap:6px">' +
       (slozkaJde() ? '<li><b>Nejjednodušší:</b> „Uložit rovnou do QuickDMX“ a jednou vyber složku projektu sauny. Další body pak odpadají.</li>' : '') + '<li>Stáhni zip.</li><li>Rozbal ho do složky projektu sauny tak, aby se složky <b>scenes</b> a <b>Live</b> sloučily s existujícími. Nic se nepřepíše, verze má vlastní složku.</li>' +
-      '<li>' + (G.soubor[show.id] ? 'Hudba je v zipu jako ' + esc(hudbaCesta(show) || "") + '.' : 'Hudba (' + esc(hudbaCesta(show) || "") + ') v zipu bude, když ji v kroku 1 načteš. Jinak ji do složky Music zkopíruj sám.') + '</li><li>V QuickDMX otevři Live → Timeline a vyber časovou osu s novým jménem verze.</li></ol></details></section></aside></div>';
+      '<li>' + (G.soubor[show.id] ? 'Hudba je v zipu jako ' + esc(hudbaCesta(show) || "") + '.' : 'Hudba (' + esc(hudbaCesta(show) || "") + ') v zipu bude, když ji v kroku 1 načteš. Jinak ji do složky Music zkopíruj sám.') + '</li><li>V QuickDMX otevři Live → Timeline a vyber časovou osu s novým jménem verze.</li></ol></details></section>' +
+      '<section class="card" id="p-verze-karta" hidden><h2>Uložené verze</h2><p class="note" style="margin-top:6px">Při každém „Vyrobit světla“ si show zapamatuju. Starší verzi vrátíš jedním klikem.</p><div id="p-verze-seznam" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div></section></aside></div>';
+    function verzeSeznam() {
+      var a = histNacti(show.id, "verze"), k = $("p-verze-karta"), el = $("p-verze-seznam"); if (!k || !el) return;
+      k.hidden = !a.length;
+      el.innerHTML = a.slice().reverse().map(function (x, i) { return '<div class="row between" style="gap:8px"><span><b>' + esc(x.v) + '</b> <span class="sub">' + esc(new Date(x.t).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })) + '</span></span><button type="button" class="btn small" data-vi="' + (a.length - 1 - i) + '">Vrátit</button></div>'; }).join("");
+      el.querySelectorAll("[data-vi]").forEach(function (b) { b.addEventListener("click", async function () {
+        var x = a[+b.dataset.vi]; if (!x) return;
+        if (!(await potvrd("Vrátit show do stavu verze " + x.v + "? Dnešní úpravy půjdou vrátit tlačítkem ↶ Vrátit.", "Vrátit verzi"))) return;
+        histPridej(show.id); var hh = HIST[show.id]; if (hh && hh.length) hh[hh.length - 1].t = 0;
+        obnovShow(show.id, x.s, "Show je ve stavu verze " + x.v + ".");
+      }); });
+    }
+    verzeSeznam();
     var dl = window.claude ? window.claude.use("downloads") : Promise.resolve(null);
     $("p-go").addEventListener("click", function () {
       var v = C.ascii($("p-verze").value.trim()).toUpperCase().replace(/[^A-Z0-9_-]+/g, ""); if (!v) { $("p-verze").focus(); return; }
@@ -9011,6 +9062,7 @@ var GlowPribeh = (function () {
         if (REMOTE) out.innerHTML = baleni("Glowy balí tvoje světla…");
         vyrobBalicek(show, v).then(function (x) { hotovo(x.r, x.chk); }, function (e) { out.innerHTML = '<div class="badbox">' + (REMOTE ? "" : "Generátor skončil chybou: ") + esc(serverChyba(e)) + '</div>'; });
         function hotovo(r, chk) {
+        verzeUloz(show.id, v); verzeSeznam();
         if (r.rep && r.rep.genBezAdres) setTimeout(function () { if ($("p-out")) $("p-out").insertAdjacentHTML("afterbegin", '<div class="warnbox adresy">' + (slozkaJde() ? 'Glowguss (verze 18.12. b) zatím nezná DMX adresy světel této sauny' + (function () { var ch = chybiAdresy(G.sauny[show.sauna]); return ch.length ? ' (chybí u ' + ch.length + ': ' + esc(ch.slice(0, 4).join(", ")) + (ch.length > 4 ? '…' : '') + ')' : ''; })() + '. Klikni na „Uložit rovnou do QuickDMX“: adresy si při tom načtu ze složky sauny a světla rovnou vyrobím znovu přes generátory.' : 'Světla jsou tentokrát po krocích, ne generátorem: Glowguss nezná DMX adresy světel této sauny. Ulož show jednou „rovnou do QuickDMX“ (Chrome nebo Edge) a vyrob ji znovu.') + '</div>'); }, 0);
         var ms = Math.round(performance.now() - t0), nsc = r.files ? Object.keys(r.files).length - 1 : "–", drops = {}; r.rep.dropy.forEach(function (x) { drops[x] = 1; });
         var hits = {}; r.rep.hity.forEach(function (x) { hits[x] = 1; });
