@@ -5253,7 +5253,7 @@ var GlowPribeh = (function () {
     var sl = slozky(), zavrene = zavreneSlozky();
     var h = ['<div class="row between" style="margin-bottom:16px"><h1 class="page">Show</h1>' + (ids.length ? '<button class="btn" id="sl-nova" type="button" aria-expanded="false">' + IKONA_SLOZKA + 'Nová složka</button>' : '') + '</div>'];
     if (ids.length) h.push('<section class="card" id="sl-panel" hidden style="margin-bottom:18px;max-width:640px"><h2>Nová složka</h2><div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">' +
-      '<div class="field"><label class="lbl" for="sl-nazev">Název složky</label><input type="text" id="sl-nazev" maxlength="40" placeholder="např. Halloween, Soutěže 2027"></div>' +
+      '<div class="field"><label class="lbl" for="sl-nazev">Název složky</label><input type="text" id="sl-nazev" maxlength="40" placeholder="např. Ceremoniály, Soutěže"></div>' +
       '<div class="field"><span class="lbl">Které show do ní dát</span><div class="sl-vyber">' + ids.slice().sort(podleNazvu).map(function (id) { var s = G.shows[id];
         return '<label class="sl-show"><input type="checkbox" value="' + esc(id) + '"><span>' + esc(s.nazev) + (s.slozka ? ' <span class="sub">(teď ve složce ' + esc(s.slozka) + ')</span>' : '') + '</span></label>'; }).join("") + '</div></div>' +
       '<div class="row" style="gap:8px"><button class="btn primary" id="sl-ok" type="button">Vytvořit složku</button><button class="btn" id="sl-zrus" type="button">Zrušit</button></div>' +
@@ -5268,9 +5268,9 @@ var GlowPribeh = (function () {
     h.push('<div class="cards">');
     ids.filter(function (id) { return !G.shows[id].slozka; }).forEach(function (id) { h.push(showKarta(id)); });
     h.push('<section class="card"><h2>Nová show</h2><div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">' +
-      '<div class="field"><label class="lbl" for="n-nazev">Název</label><input type="text" id="n-nazev" placeholder="např. Relax"></div>' +
+      '<div class="field"><label class="lbl" for="n-nazev">Název</label><input type="text" id="n-nazev" placeholder="např. Ceremoniál"></div>' +
       '<div class="field"><label class="lbl" for="n-sauna">Sauna</label><select id="n-sauna">' + sa.map(function (k) { return '<option value="' + esc(k) + '">' + esc(G.sauny[k].nazev) + '</option>'; }).join("") + '</select></div>' +
-      '<div class="field"><label class="lbl" for="n-hudba">Název souboru hudby v QuickDMX (nepovinné)</label><input type="text" id="n-hudba" placeholder="např. Relax.wav"></div>' +
+      '<div class="field"><label class="lbl" for="n-hudba">Název souboru hudby v QuickDMX (nepovinné)</label><input type="text" id="n-hudba" placeholder="např. Ceremonial.wav"></div>' +
       '<button class="btn" id="n-ok"' + (sa.length ? "" : " disabled") + '>Založit show</button>' +
       '<p class="note">Po založení vybereš skladbu a program v ní sám najde beaty a části.</p></div></section>');
     h.push(prevzitKarta());
@@ -8240,7 +8240,7 @@ var GlowPribeh = (function () {
   function glowyRady(h) {
     var k = h[0] === "show" ? (h[2] || "krok1") : "";
     if (k === "ai") return ["Napiš mi příběh své show a já ti ke každé části hudby navrhnu náladu světel.", [].concat([
-      ["Co sem mám napsat?", "Scénář show: příběh, časy, kdo kdy mluví a co se má stát. Stačí pár řádků, třeba „0:00 mlha, Aladin bloudí. 1:30 první kolo, radost. Konec dojemný.“ Hotový text můžeš načíst i ze souboru."],
+      ["Co sem mám napsat?", "Scénář show: příběh, časy, kdo kdy mluví a co se má stát. Stačí pár řádků, třeba „0:00 mlha, postava bloudí. 1:30 první kolo, radost. Konec dojemný.“ Hotový text můžeš načíst i ze souboru."],
       ["Co z toho AI udělá?", "Spojí tvůj příběh s rozborem hudby (kde hrají bicí, kde je řeč nebo ticho) a ke každé části navrhne náladu a sílu, s krátkým důvodem. Každý návrh přijmeš nebo necháš."],
       ["Co je Glowy AI?", "Tlačítko Navrhnout přes Glowy AI pošle tvůj scénář i rozbor hudby rovnou AI, bez kopírování. Stojí 10 Glowcoinů. Když se něco technicky pokazí, Glowcoiny se vrátí. Glowy může dělat chyby, takže si návrh vždy přehraj v náhledu."],
       ["Jak to funguje zdarma přes Claude?", "1. Klikni na Zkopírovat zadání a vlož ho do Claude (stačí verze zdarma). 2. Celou odpověď od Claude zkopíruj zpátky sem. 3. Klikni na Ukázat návrhy. Do druhého pole patří odpověď od Claude, ne tvůj scénář."],
@@ -8356,7 +8356,7 @@ var GlowPribeh = (function () {
     var st = { navrhy: null, busy: false, ctl: null }, ulozT = null;
     body.innerHTML = '<div class="grid"><div class="col-main"><section class="card"><div class="row between" style="flex-wrap:wrap;gap:8px"><h2>AI návrh nálad</h2></div>' +
       '<div class="field" style="margin-top:14px"><div class="row between"><label class="lbl" for="ai-prani">Sem scénář: příběh, časy, přání</label><label class="btn small" style="cursor:pointer">Načíst text ze souboru<input type="file" id="ai-soubor" accept=".txt,.md,.csv,text/*" hidden></label></div>' +
-      '<textarea id="ai-prani" rows="8" placeholder="např. 0:00 mlha, Aladin bloudí. 1:30 první kolo, radost. 5:10 džin mluví, tajemně. Konec má být dojemný."></textarea></div>' +
+      '<textarea id="ai-prani" rows="8" placeholder="např. 0:00 mlha, postava bloudí. 1:30 první kolo, radost. 5:10 druhá postava mluví, tajemně. Konec má být dojemný."></textarea></div>' +
       (REMOTE && kredityViditelne() ? '<div id="ai-gg" style="margin-top:14px;padding:12px 14px;border-radius:14px;border:1.5px solid rgba(255,160,70,.55);background:linear-gradient(135deg,rgba(255,138,61,.10),rgba(224,51,138,.08))">' +
         '<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn primary" id="ai-gg-go" style="display:inline-flex;align-items:center;gap:8px">Navrhnout přes Glowy AI · 10 ' + glowcoin(18) + '</button><span class="sub">Bez kopírování, hotové obvykle do 2 minut.</span></div><p class="note" style="margin:8px 0 0">Glowy může dělat chyby. Návrh si vždy přehraj v náhledu a uprav, co nesedí. Našel(a) jsi chybu? <a href="#" class="chyba-open">Nahlas ji</a> a za platnou dostaneš Glowcoiny.</p></div>' : '') +
       '<div id="ai-primo" hidden><div class="row" style="margin-top:12px"><button class="btn primary" id="ai-go">Navrhnout nálady</button><button class="btn" id="ai-stop" hidden>Zastavit</button></div></div>' +
@@ -8945,7 +8945,7 @@ var GlowPribeh = (function () {
         : '<div class="row" style="margin-top:14px;align-items:flex-end">' + field + '<button class="btn primary" id="p-go">Vyrobit a zkontrolovat</button></div>' +
       '<p class="note" style="margin-top:8px">Nové jméno = stará verze v QuickDMX zůstane, můžeš přepínat a porovnat.</p>') + '<div id="p-out" style="margin-top:14px;display:flex;flex-direction:column;gap:12px"></div></section></div>' +
       '<aside class="col-side"><section class="card"><h2>Jak to dostat do sauny</h2><ol class="note" style="padding-left:18px;margin:10px 0 0;display:flex;flex-direction:column;gap:6px">' +
-      (slozkaJde() ? '<li><b>Nejjednodušší:</b> „Uložit rovnou do QuickDMX“ a jednou vyber složku projektu sauny. Další body pak odpadají.</li>' : '') + '<li>Stáhni zip.</li><li>Rozbal ho do složky projektu sauny (u VF „AQP VF“) tak, aby se složky <b>scenes</b> a <b>Live</b> sloučily s existujícími. Nic se nepřepíše, verze má vlastní složku.</li>' +
+      (slozkaJde() ? '<li><b>Nejjednodušší:</b> „Uložit rovnou do QuickDMX“ a jednou vyber složku projektu sauny. Další body pak odpadají.</li>' : '') + '<li>Stáhni zip.</li><li>Rozbal ho do složky projektu sauny tak, aby se složky <b>scenes</b> a <b>Live</b> sloučily s existujícími. Nic se nepřepíše, verze má vlastní složku.</li>' +
       '<li>' + (G.soubor[show.id] ? 'Hudba je v zipu jako ' + esc(hudbaCesta(show) || "") + '.' : 'Hudba (' + esc(hudbaCesta(show) || "") + ') v zipu bude, když ji v kroku 1 načteš. Jinak ji do složky Music zkopíruj sám.') + '</li><li>V QuickDMX otevři Live → Timeline a vyber časovou osu s novým jménem verze.</li></ol></section></aside></div>';
     var dl = window.claude ? window.claude.use("downloads") : Promise.resolve(null);
     $("p-go").addEventListener("click", function () {
@@ -9377,8 +9377,8 @@ var GlowPribeh = (function () {
         '<p class="sub" style="margin:10px 0 0">' + (used.length ? 'Show: ' + esc(used.join(", ")) : 'Zatím bez show') + '</p>' +
         '<div class="row" style="margin-top:14px"><a class="btn primary" href="#/sauna/' + esc(id) + '">Otevřít</a></div></section>');
     });
-    h.push('<section class="card"><h2>Přidat saunu</h2><p class="note" style="margin-top:8px">Nahraj zip celé složky projektu QuickDMX (jako AQP_VF.zip). Aplikace z něj přečte světla, kanály, skupiny a 3D rozmístění a sama je rozdělí na stěny, kamna, spoty, lavice a vodu. Pak to jen zkontroluješ.</p>' +
-      '<div class="field" style="margin-top:12px"><label class="lbl" for="s-nazev">Název sauny</label><input type="text" id="s-nazev" placeholder="např. Srub"></div>' +
+    h.push('<section class="card"><h2>Přidat saunu</h2><p class="note" style="margin-top:8px">Nahraj zip celé složky projektu QuickDMX (té, ve které jsou složky Live a scenes). Aplikace z něj přečte světla, kanály, skupiny a 3D rozmístění a sama je rozdělí na stěny, kamna, spoty, lavice a vodu. Pak to jen zkontroluješ.</p>' +
+      '<div class="field" style="margin-top:12px"><label class="lbl" for="s-nazev">Název sauny</label><input type="text" id="s-nazev" placeholder="např. Ceremoniální sauna"></div>' +
       '<input type="file" id="s-zip" accept=".zip,application/zip" class="vh"><div class="row" style="margin-top:12px"><label for="s-zip" class="btn">Vybrat zip projektu</label><span class="sub" id="s-state"></span></div></section>');
     h.push('</div>');
     view.innerHTML = h.join("");
