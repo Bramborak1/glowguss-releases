@@ -4864,7 +4864,17 @@ var GlowPribeh = (function () {
     if (typeof cloudBezi === "undefined" || !Object.keys(cloudBezi).some(function (k) { return cloudBezi[k]; })) return;
     e.preventDefault(); e.returnValue = "Hudba se ještě nahrává do cloudu.";
   });
-  function setStatus(t, ok) { var s = $("status"); s.textContent = t; s.className = "status" + (ok ? " ok" : ""); }
+  function setStatus(t, ok) { var s = $("status"); s.textContent = t; s.className = "status" + (ok ? " ok" : "");
+    if (!ok && t && /nepovedl|nepodařil|selhal|Bez připojení|vypršelo|nevešla|není aktivní|Chyba/i.test(t) && typeof toast === "function") toast(t, Object.assign({ chyba: true }, chybaAkce(t))); }
+  // 2026-12-20 Milan B10: every error offers the next step as a button
+  function chybaAkce(t) {
+    t = String(t || "");
+    if (/přihlas se znovu|Nejsi přihlášený|vypršelo/i.test(t)) return { tlacitko: "Přihlásit se", akce: function () { location.hash = "#/"; location.reload(); } };
+    if (/internet|připojení|spojení/i.test(t)) return { tlacitko: "Zkusit znovu", akce: function () { location.reload(); } };
+    if (/PRO|licenc|předplatn|místo pro hudbu/i.test(t)) return { tlacitko: "Otevřít Účet", akce: function () { location.hash = "#/ucet"; } };
+    if (/hudb/i.test(t) && /\/show\/[^/]+/.test(location.hash)) { var id = location.hash.split("/")[2]; return { tlacitko: "Vybrat hudbu", akce: function () { location.hash = "#/show/" + id + "/krok1"; } }; }
+    return { tlacitko: "Napsat nám", akce: function () { if (typeof nahlasitChybu === "function") nahlasitChybu(); else location.href = "mailto:glowguss@gmail.com"; } };
+  }
   function errText(e) { return e && e.code === "unavailable" ? "spojení vypadlo, zkus to za chvíli" : (e && (e.message || e.code)) || "chyba"; }
   function zvukProVideo() {   // the music as a stream for the video; the element keeps playing to the speakers too
     if (!P.actx) { var AC = window.AudioContext || window.webkitAudioContext; P.actx = new AC(); var src = P.actx.createMediaElementSource(P.audio); P.adest = P.actx.createMediaStreamDestination(); src.connect(P.actx.destination); src.connect(P.adest); }
@@ -5223,6 +5233,23 @@ var GlowPribeh = (function () {
     return homePage();
   }
   window.addEventListener("hashchange", route);
+  // 2026-12-20 Milan B3: long explanations show their first sentence, the rest opens under "Víc"
+  function zkratTexty() {
+    var v = $("view"); if (!v) return;
+    v.querySelectorAll("p.note, p.sub").forEach(function (p) {
+      if (p.dataset.zkr || p.closest("details") || p.querySelector("a,button,input,select,b,strong,code,span")) return;
+      var t = p.textContent.trim(); p.dataset.zkr = "1"; if (t.length < 200) return;
+      var m = t.match(/^(.{40,180}?[.!?])\s+(.+)$/); if (!m) return;
+      p.textContent = m[1] + " ";
+      var d = document.createElement("details"); d.style.display = "inline";
+      var su = document.createElement("summary"); su.textContent = "Víc"; su.style.cssText = "display:inline;cursor:pointer;color:var(--accent,#ff8a3d);list-style:none";
+      var r = document.createElement("span"); r.textContent = m[2];
+      d.appendChild(su); d.appendChild(r); p.appendChild(d);
+      d.addEventListener("toggle", function () { su.textContent = d.open ? "Méně" : "Víc"; if (d.open) d.insertBefore(r, su); else d.appendChild(r); });
+    });
+  }
+  (function () { var v = $("view"); if (!v || !window.MutationObserver) return; var tm = null;
+    new MutationObserver(function () { clearTimeout(tm); tm = setTimeout(zkratTexty, 60); }).observe(v, { childList: true, subtree: true }); })();
 
   // ---------- home ----------
   var IKONA_SLOZKA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>';
@@ -5258,6 +5285,17 @@ var GlowPribeh = (function () {
     var ids = Object.keys(G.shows), sa = Object.keys(G.sauny).filter(function (k) { return !G.sauny[k].archiv; });
     var sl = slozky(), zavrene = zavreneSlozky();
     var h = ['<div class="row between" style="margin-bottom:16px"><h1 class="page">Show</h1>' + (ids.length ? '<button class="btn" id="sl-nova" type="button" aria-expanded="false">' + IKONA_SLOZKA + 'Nová složka</button>' : '') + '</div>'];
+    // 2026-12-20 Milan B9: how many shows the free account has left, said once and short
+    if (REMOTE && G.pro === false) h.push('<p class="sub" style="margin:-8px 0 16px">Zdarma máš ' + ids.length + ' z ' + (G.freeShow || FREE_SHOW) + ' show. <a href="#/ucet">PRO</a> přidá hudbu v cloudu a neomezeně show.</p>');
+    // 2026-12-20 Milan B2: first-run guide, three steps, disappears when all are done
+    var maRozbor = ids.some(function (id) { return G.rozbor[id]; });
+    if (!(sa.length && ids.length && maRozbor)) {
+      var krokP = function (hotovo, n, t, odkaz) { return '<li style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;flex:none;' + (hotovo ? 'background:#1f5133;color:#4ade80' : 'border:1.5px solid rgba(255,160,70,.7)') + '">' + (hotovo ? '✓' : n) + '</span><span style="' + (hotovo ? 'opacity:.6;text-decoration:line-through' : '') + '">' + (odkaz && !hotovo ? '<a href="' + odkaz + '">' + t + '</a>' : t) + '</span></li>'; };
+      h.push('<section class="card" id="pruvodce" style="margin-bottom:18px;max-width:640px"><h2>Začni ve 3 krocích</h2><ol style="list-style:none;padding:0;margin:10px 0 0">' +
+        krokP(sa.length > 0, 1, 'Přidej svou saunu (zip projektu QuickDMX)', '#/sauny') +
+        krokP(ids.length > 0, 2, 'Založ show (karta Nová show níž na této stránce)', null) +
+        krokP(maRozbor, 3, 'Vyber hudbu a nech ji rozebrat', ids.length ? '#/show/' + encodeURIComponent(ids[0]) + '/krok1' : null) + '</ol></section>');
+    }
     if (ids.length) h.push('<section class="card" id="sl-panel" hidden style="margin-bottom:18px;max-width:640px"><h2>Nová složka</h2><div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">' +
       '<div class="field"><label class="lbl" for="sl-nazev">Název složky</label><input type="text" id="sl-nazev" maxlength="40" placeholder="např. Ceremoniály, Soutěže"></div>' +
       '<div class="field"><span class="lbl">Které show do ní dát</span><div class="sl-vyber">' + ids.slice().sort(podleNazvu).map(function (id) { var s = G.shows[id];
@@ -6449,7 +6487,7 @@ var GlowPribeh = (function () {
     if (!REMOTE || G.pro !== false) return true;
     var lim = G.freeShow || FREE_SHOW; if (pocetShow() < lim) return true;
     var zpr = "Zdarma můžeš mít nejvýš " + lim + " show. Smaž show, kterou už nepotřebuješ, nebo si pořiď PRO (Účet).";
-    if (typeof toast === "function") { toast(zpr, { chyba: true }); setStatus("Limit show"); } else setStatus(zpr);
+    if (typeof toast === "function") { toast(zpr, { chyba: true, tlacitko: "Otevřít Účet", akce: function () { location.hash = "#/ucet"; } }); setStatus("Limit show"); } else setStatus(zpr);
     return false;
   }
   function jenHlavni(co) {
@@ -8959,9 +8997,9 @@ var GlowPribeh = (function () {
       (simple ? '<button class="btn primary big" id="p-go">Vyrobit světla</button><details class="more" style="margin-top:12px"><summary>Jméno verze: ' + esc(verze) + '</summary><div style="margin-top:10px">' + field + '<p class="note" style="margin-top:6px">Nové jméno = stará verze v QuickDMX zůstane.</p></div></details>'
         : '<div class="row" style="margin-top:14px;align-items:flex-end">' + field + '<button class="btn primary" id="p-go">Vyrobit a zkontrolovat</button></div>' +
       '<p class="note" style="margin-top:8px">Nové jméno = stará verze v QuickDMX zůstane, můžeš přepínat a porovnat.</p>') + '<div id="p-out" style="margin-top:14px;display:flex;flex-direction:column;gap:12px"></div></section></div>' +
-      '<aside class="col-side"><section class="card"><h2>Jak to dostat do sauny</h2><ol class="note" style="padding-left:18px;margin:10px 0 0;display:flex;flex-direction:column;gap:6px">' +
+      '<aside class="col-side"><section class="card"><details><summary style="cursor:pointer"><h2 style="display:inline">Jak to dostat do sauny</h2></summary><ol class="note" style="padding-left:18px;margin:10px 0 0;display:flex;flex-direction:column;gap:6px">' +
       (slozkaJde() ? '<li><b>Nejjednodušší:</b> „Uložit rovnou do QuickDMX“ a jednou vyber složku projektu sauny. Další body pak odpadají.</li>' : '') + '<li>Stáhni zip.</li><li>Rozbal ho do složky projektu sauny tak, aby se složky <b>scenes</b> a <b>Live</b> sloučily s existujícími. Nic se nepřepíše, verze má vlastní složku.</li>' +
-      '<li>' + (G.soubor[show.id] ? 'Hudba je v zipu jako ' + esc(hudbaCesta(show) || "") + '.' : 'Hudba (' + esc(hudbaCesta(show) || "") + ') v zipu bude, když ji v kroku 1 načteš. Jinak ji do složky Music zkopíruj sám.') + '</li><li>V QuickDMX otevři Live → Timeline a vyber časovou osu s novým jménem verze.</li></ol></section></aside></div>';
+      '<li>' + (G.soubor[show.id] ? 'Hudba je v zipu jako ' + esc(hudbaCesta(show) || "") + '.' : 'Hudba (' + esc(hudbaCesta(show) || "") + ') v zipu bude, když ji v kroku 1 načteš. Jinak ji do složky Music zkopíruj sám.') + '</li><li>V QuickDMX otevři Live → Timeline a vyber časovou osu s novým jménem verze.</li></ol></details></section></aside></div>';
     var dl = window.claude ? window.claude.use("downloads") : Promise.resolve(null);
     $("p-go").addEventListener("click", function () {
       var v = C.ascii($("p-verze").value.trim()).toUpperCase().replace(/[^A-Z0-9_-]+/g, ""); if (!v) { $("p-verze").focus(); return; }
