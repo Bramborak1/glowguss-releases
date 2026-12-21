@@ -2860,6 +2860,14 @@ var qrcode = function() {
     var app = root.matchMedia && matchMedia("(display-mode: standalone)").matches ? " (aplikace)" : "";
     return { id: id, popis: os + ", " + br + app };
   }
+  async function zavolejStripe(data) {   // separate function "stripe" (prepared, STRIPE_ZAPNUTO)
+    var t = await token(), r;
+    try { r = await fetch(cfg().url + "/functions/v1/stripe", { method: "POST", headers: { apikey: cfg().anon, Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(data) }); }
+    catch (e) { throw err("sit", "Bez připojení k internetu."); }
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw err("stripe", j.chyba || "Platba kartou teď nejde, zkus to za chvíli.");
+    return j;
+  }
   async function zavolej(data) {
     data = Object.assign({}, data, { zarizeni: zarizeni() });
     var t = await token(), r;
@@ -2960,7 +2968,7 @@ var qrcode = function() {
   }
   // after each change: upload a few seconds later
   root.__dbZmena = function () { clearTimeout(syncCasovac); syncCasovac = setTimeout(function () { synchronizuj().catch(function () {}); }, 4000); };
-  var api = { synchronizuj: synchronizuj, ascii: ascii, sec: sec, stavV: stavV, prihlasit: prihlasitGoogle, prihlasitHeslem: prihlasitHeslem, dokoncit: dokoncitPrihlaseni, zapomenuteHeslo: zapomenuteHeslo, dokoncitObnovu: dokoncitObnovu, cekaNoveHeslo: cekaNoveHeslo, noveHeslo: noveHeslo, souhlasOk: souhlasOk, souhlasim: souhlasim, souhlasPredem: souhlasPredem, odhlasit: odhlasit, zavolej: zavolej, hudbaNahraj: hudbaNahraj, hudbaStahni: hudbaStahni, hudbaSmaz: hudbaSmaz, hudbaMisto: hudbaMisto, zarizeni: zarizeni, session: load, zapnuto: function () { return !!cfg().url; } };
+  var api = { synchronizuj: synchronizuj, ascii: ascii, sec: sec, stavV: stavV, prihlasit: prihlasitGoogle, prihlasitHeslem: prihlasitHeslem, dokoncit: dokoncitPrihlaseni, zapomenuteHeslo: zapomenuteHeslo, dokoncitObnovu: dokoncitObnovu, cekaNoveHeslo: cekaNoveHeslo, noveHeslo: noveHeslo, souhlasOk: souhlasOk, souhlasim: souhlasim, souhlasPredem: souhlasPredem, odhlasit: odhlasit, zavolej: zavolej, zavolejStripe: zavolejStripe, hudbaNahraj: hudbaNahraj, hudbaStahni: hudbaStahni, hudbaSmaz: hudbaSmaz, hudbaMisto: hudbaMisto, zarizeni: zarizeni, session: load, zapnuto: function () { return !!cfg().url; } };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SvetlaKlient = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
@@ -5982,12 +5990,23 @@ var GlowPribeh = (function () {
         '<div class="sub">' + l.jm + '</div><b style="display:block;font-size:20px;font-family:var(--f-num);margin-top:2px;white-space:nowrap">' + l.kc + '</b><div class="note" style="margin-top:4px">' + l.pod + '</div>' +
         (rok ? '<span style="position:absolute;right:-6px;top:-67px;pointer-events:none">' + glowyPoza("sedi", 84) + '</span>' : '') + '</div>';
     }).join("");
-    return '<h2>' + nadpis + '</h2><p class="sub" style="margin:6px 0 0">Glowguss je zdarma. PRO přidá hudbu v cloudu: uloží se s každou show a na jiném zařízení se stáhne sama. A show máš neomezeně (zdarma ' + (G.freeShow || FREE_SHOW) + ').</p>' +
+    return '<h2>' + nadpis + '</h2><p class="sub" style="margin:6px 0 0">' + (STRIPE_ZAPNUTO ? 'S PRO tvoříš a stahuješ světla, hudba se ukládá do cloudu a show máš neomezeně. Bez PRO show jen prohlížíš a zálohuješ.</p>' : 'Glowguss je zdarma. PRO přidá hudbu v cloudu: uloží se s každou show a na jiném zařízení se stáhne sama. A show máš neomezeně (zdarma ' + (G.freeShow || FREE_SHOW) + ').</p>') +
       '<div class="row" style="gap:10px;margin-top:70px;flex-wrap:nowrap;align-items:stretch">' + dl + '</div>' +
-      '<p class="note" style="margin-top:8px">Zatím platíš převodem: po objednávce hned uvidíš QR kód pro platbu. Platba kartou bude brzy.</p>';
+      (STRIPE_ZAPNUTO ? '<p class="note" style="margin-top:8px">Prvních ' + STRIPE_DNI + ' dní zdarma, kartu zadáš u Stripe. Potom se předplatné samo obnovuje, zrušit ho můžeš kdykoli.</p>' +
+        (G.pro !== false ? '<button type="button" class="btn small" id="lic-portal" style="margin-top:8px">Spravovat předplatné</button>' : '')
+      : '<p class="note" style="margin-top:8px">Zatím platíš převodem: po objednávce hned uvidíš QR kód pro platbu. Platba kartou bude brzy.</p>');
+  }
+  // 2026-12-21 Milan: card payments via Stripe PREPARED, not switched on ("nejedeme přes stripe zatím, jen to připrav").
+  // When true: no free use (view + backup only), PRO = STRIPE_DNI days free after entering a card, then auto-renewing (server/stripe.ts).
+  var STRIPE_ZAPNUTO = false, STRIPE_DNI = 7;
+  async function stripeOtevri(akce, obdobi) {
+    try { setStatus("Otevírám platbu…"); var j = await K.zavolejStripe({ akce: akce, obdobi: obdobi }); if (j.url) location.href = j.url; }
+    catch (e) { setStatus(e.message || "Platba kartou teď nejde.", true); }
   }
   function licenceZapoj(el) {
+    on(el, "#lic-portal", "click", function () { stripeOtevri("portal"); });
     on(el, ".lic-koupit", "click", async function (e, b) {
+      if (STRIPE_ZAPNUTO) { var sn0 = await souhlasNakupu("licence", "PRO " + (b.dataset.d === "rok" ? "na rok" : "na měsíc") + ", prvních " + STRIPE_DNI + " dní zdarma"); if (sn0) stripeOtevri("checkout", b.dataset.d); return; }
       var l = LIC.filter(function (x) { return x.d === b.dataset.d; })[0] || LIC[0], popis = (l.d === "rok" ? "PRO na rok" : "PRO na měsíc") + " za " + l.kc;
       var sn = await souhlasNakupu("licence", popis); if (!sn) return;
       objednavkaMailem("Objednávka: " + popis.toLowerCase(), "chci koupit " + popis.toLowerCase() + ".", sn, "licence-" + l.d);
@@ -6485,11 +6504,13 @@ var GlowPribeh = (function () {
   function pocetShow() { return Object.keys(G.shows || {}).length; }
   function mistoNaShow() {
     if (!REMOTE || G.pro !== false) return true;
+    if (STRIPE_ZAPNUTO) { toast("Bez PRO můžeš show jen prohlížet a zálohovat. PRO je " + STRIPE_DNI + " dní zdarma.", { chyba: true, tlacitko: "Otevřít Účet", akce: function () { location.hash = "#/ucet"; } }); return false; }
     var lim = G.freeShow || FREE_SHOW; if (pocetShow() < lim) return true;
     var zpr = "Zdarma můžeš mít nejvýš " + lim + " show. Smaž show, kterou už nepotřebuješ, nebo si pořiď PRO (Účet).";
     if (typeof toast === "function") { toast(zpr, { chyba: true, tlacitko: "Otevřít Účet", akce: function () { location.hash = "#/ucet"; } }); setStatus("Limit show"); } else setStatus(zpr);
     return false;
   }
+  function mistoNaPackage() { return !STRIPE_ZAPNUTO || !REMOTE || G.pro !== false || mistoNaShow(); }
   function jenHlavni(co) {
     if (!G.vedlejsi) return true;
     setStatus("Tohle je vedlejší zařízení: " + co + " jen na hlavním zařízení. Hlavní si nastavíš v Účtu → Zařízení.");
@@ -9053,6 +9074,7 @@ var GlowPribeh = (function () {
     verzeSeznam();
     var dl = window.claude ? window.claude.use("downloads") : Promise.resolve(null);
     $("p-go").addEventListener("click", function () {
+      if (!mistoNaPackage()) return;
       var v = C.ascii($("p-verze").value.trim()).toUpperCase().replace(/[^A-Z0-9_-]+/g, ""); if (!v) { $("p-verze").focus(); return; }
       $("p-verze").value = v; var out = $("p-out");
       var baleni = function (t) { return '<div class="row" style="gap:16px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-radius:16px;background:rgba(123,47,247,.08);border:1px solid rgba(224,51,138,.25)">' + glowyPoza("bali", 120) + '<div style="flex:1 1 180px"><b style="display:block;font-size:16px">' + t + '</b><span class="sub">Vyrábím scény, kontroluju pravidla a dávám to do zipu.</span></div></div>'; };
