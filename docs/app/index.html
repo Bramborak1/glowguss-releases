@@ -7016,6 +7016,7 @@ var GlowPribeh = (function () {
           await G.db.doc("rozbor/" + show.id).set(rozbor); G.rozbor[show.id] = rozbor; delete G.beaty[show.id];
           if (REMOTE) K.zavolej({ akce: "hudba", rozbor: rozbor }).catch(function () {});   // the main device vouches for this music, so secondary devices can work with the show
           await saveShow(show, fields);
+          HIST[show.id] = []; histUloz(show.id, "zpet", []); zpetTlacitko(show.id);   // 2026-12-22 a new analysis is a new start: undo must not go back to the empty show before it
           nastavHudbu(show, m.blob, nazev, false, puvodni);
           setStatus("Hudba rozebraná: " + nb + " beatů, " + tempa.join(" / ") + " BPM", true); route();
           toast("Hudba je rozebraná (" + tempa.join(" / ") + " BPM). Pokračuj tady dalším krokem.", { tlacitko: "Pokračovat zde", akce: function () { var m = document.querySelector("main") || document.body; window.scrollTo({ top: 0, behavior: "smooth" }); ukazNa(m.querySelector(".btn.primary")); } });
@@ -7578,15 +7579,22 @@ var GlowPribeh = (function () {
     zpetTlacitko(id);
   }
   function zpetTlacitko(id) { var b = $("show-zpet"); if (b) { var n = (HIST[id] || histNacti(id, "zpet")).length; b.disabled = !n; b.title = n ? "Vrátit poslední změnu (Ctrl+Z)" : "Zatím není co vrátit"; } }
-  function obnovShow(id, snap, hlaska) {
-    var pole = {}; Object.keys(snap).forEach(function (k) { if (k !== "id" && k !== "upraveno") pole[k] = snap[k]; });
+  function obnovShow(id, snap, hlaska, bezZnovu) {
+    var pred = clone(G.shows[id]), pole = {}; Object.keys(snap).forEach(function (k) { if (k !== "id" && k !== "upraveno") pole[k] = snap[k]; });
     Object.keys(G.shows[id]).forEach(function (k) { if (!(k in snap) && k !== "id" && k !== "upraveno") pole[k] = null; });
     Object.assign(G.shows[id], clone(pole)); planCache.key = "";
-    return save("show/" + id, pole).then(function () { if (typeof toast === "function") toast(hlaska); route(); });
+    return save("show/" + id, pole).then(function () {   // 2026-12-22 every undo can be taken back ("Znovu")
+      if (typeof toast === "function") toast(hlaska, bezZnovu ? undefined : { tlacitko: "Znovu", akce: function () { obnovShow(id, pred, "Změna je zpátky.", true); } });
+      route(); });
   }
   function zpetShow(id) {
     var a = HIST[id] || (HIST[id] = histNacti(id, "zpet")); if (!a.length) { setStatus("Zatím není co vrátit", true); return; }
-    var x = a.pop(); histUloz(id, "zpet", a); obnovShow(id, x.s, "Vráceno o krok zpět (" + new Date(x.t).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" }) + ").");
+    var x = a.pop();
+    if (!(x.s.casti || []).length && (G.shows[id].casti || []).length) {   // 2026-12-22: never undo back to a show without parts (it wiped a whole analysed show)
+      while (a.length && !(a[a.length - 1].s.casti || []).length) a.pop();
+      histUloz(id, "zpet", a); zpetTlacitko(id); if (!a.length) { setStatus("Dál zpět už vrátit nejde.", true); return; } x = a.pop();
+    }
+    histUloz(id, "zpet", a); obnovShow(id, x.s, "Vráceno o krok zpět (" + new Date(x.t).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" }) + ").");
   }
   function verzeUloz(id, nazev) {
     var a = histNacti(id, "verze").filter(function (v) { return v.v !== nazev; });
