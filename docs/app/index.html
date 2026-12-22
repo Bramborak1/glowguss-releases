@@ -10197,4 +10197,26 @@ var GlowPribeh = (function () {
 })();
 
 </script>
+<script>/* 2026-12-22 new version check: an open app tab kept running yesterday's code for hours (Milan's analyses used the old automation).
+   The page is fetched again every 5 minutes and when the tab comes back; when it differs from the first fetch, a banner offers a reload. */
+(function () {
+  var prvni = null, hotovo = false;
+  function otisk(t) { var h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h + ":" + t.length; }
+  function ukaz() {
+    var d = document.createElement("div"); d.setAttribute("role", "status");
+    d.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;background:#FFD27A;color:#141414;padding:10px 14px;border-radius:12px;font-weight:600;box-shadow:0 4px 20px rgba(0,0,0,.45);display:flex;gap:12px;align-items:center;max-width:calc(100vw - 24px)";
+    var s = document.createElement("span"); s.textContent = "Je nová verze Glowgussu."; d.appendChild(s);
+    var b = document.createElement("button"); b.type = "button"; b.textContent = "Obnovit";
+    b.style.cssText = "background:#141414;color:#FFD27A;border:0;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer";
+    b.addEventListener("click", function () { location.reload(); }); d.appendChild(b); document.body.appendChild(d);
+  }
+  function zkus() {
+    if (hotovo || document.hidden || !window.fetch) return;
+    fetch(location.pathname + "?nv=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : null; }).then(function (t) {
+      if (!t) return; var o = otisk(t); if (prvni == null) { prvni = o; return; }
+      if (o !== prvni) { hotovo = true; ukaz(); }
+    }).catch(function () {});
+  }
+  setTimeout(zkus, 3000); setInterval(zkus, 5 * 60 * 1000); document.addEventListener("visibilitychange", zkus);
+})();</script>
 </body></html>
