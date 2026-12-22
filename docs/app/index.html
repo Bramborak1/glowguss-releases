@@ -7580,7 +7580,9 @@ var GlowPribeh = (function () {
   }
   function zpetTlacitko(id) { var b = $("show-zpet"); if (b) { var n = (HIST[id] || histNacti(id, "zpet")).length; b.disabled = !n; b.title = n ? "Vrátit poslední změnu (Ctrl+Z)" : "Zatím není co vrátit"; } }
   function obnovShow(id, snap, hlaska, bezZnovu) {
-    var pred = clone(G.shows[id]), pole = {}; Object.keys(snap).forEach(function (k) { if (k !== "id" && k !== "upraveno") pole[k] = snap[k]; });
+    var pred = clone(G.shows[id]), pole = {}, HUD = ["hudba", "hudbaCesta", "pisne", "delka", "konec", "mix", "strih"];
+    snap = clone(snap); HUD.forEach(function (k) { if (k in G.shows[id]) snap[k] = G.shows[id][k]; else delete snap[k]; });   // undo never touches the music
+    Object.keys(snap).forEach(function (k) { if (k !== "id" && k !== "upraveno") pole[k] = snap[k]; });
     Object.keys(G.shows[id]).forEach(function (k) { if (!(k in snap) && k !== "id" && k !== "upraveno") pole[k] = null; });
     Object.assign(G.shows[id], clone(pole)); planCache.key = "";
     return save("show/" + id, pole).then(function () {   // 2026-12-22 every undo can be taken back ("Znovu")
@@ -7590,8 +7592,11 @@ var GlowPribeh = (function () {
   function zpetShow(id) {
     var a = HIST[id] || (HIST[id] = histNacti(id, "zpet")); if (!a.length) { setStatus("Zatím není co vrátit", true); return; }
     var x = a.pop();
-    if (!(x.s.casti || []).length && (G.shows[id].casti || []).length) {   // 2026-12-22: never undo back to a show without parts (it wiped a whole analysed show)
-      while (a.length && !(a[a.length - 1].s.casti || []).length) a.pop();
+    var HUD = ["hudba", "hudbaCesta", "pisne", "delka", "konec", "mix", "strih"], cur = G.shows[id];
+    var jinaHudba = function (sn) { return HUD.some(function (k) { return JSON.stringify(sn[k] == null ? null : sn[k]) !== JSON.stringify(cur[k] == null ? null : cur[k]); }); };
+    var spatny = function (sn) { return (!(sn.casti || []).length && (cur.casti || []).length) || jinaHudba(sn); };
+    if (spatny(x.s)) {   // 2026-12-22: never undo back to a show without parts or with other music (it wiped a whole analysed show)
+      while (a.length && spatny(a[a.length - 1].s)) a.pop();
       histUloz(id, "zpet", a); zpetTlacitko(id); if (!a.length) { setStatus("Dál zpět už vrátit nejde.", true); return; } x = a.pop();
     }
     histUloz(id, "zpet", a); obnovShow(id, x.s, "Vráceno o krok zpět (" + new Date(x.t).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" }) + ").");
