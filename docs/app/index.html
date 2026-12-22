@@ -2754,11 +2754,11 @@ var qrcode = function() {
       if (/signups? not allowed|disabled/i.test(m)) throw err("auth", "Registrace e-mailem je teď vypnutá. Napiš nám na glowguss@gmail.com.");
       throw err("auth", "Přihlášení se nepovedlo (" + m + ").");
     }
-    if (!j.access_token) throw err("auth", "Účet je vytvořený. Poslali jsme ti e-mail s odkazem: klikni na něj (zkontroluj i spam) a pak se tady přihlas.");
+    if (!j.access_token) throw err("potvrd", "Účet je vytvořený. Na " + email + " jsme poslali e-mail s odkazem pro potvrzení (zkontroluj i spam). Po kliknutí na odkaz tě Glowguss rovnou přihlásí. Odkaz platí 1 hodinu.");
     var s = fromAuth(j, email); store(s); return s;
   }
   // forgotten password: Supabase e-mails a link back to this page; the link returns with #access_token=...&type=recovery
-  function obnovaAdresa() { return /^https?:$/.test(location.protocol) ? zpetAdresa() : "https://glowguss.com/"; }
+  function obnovaAdresa() { return /^https?:$/.test(location.protocol) ? zpetAdresa() : "https://glowguss.com/app/"; }
   async function zapomenuteHeslo(email) {
     email = String(email || "").trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw err("auth", "Napiš nahoru svůj e-mail a klikni znovu.");
@@ -2780,7 +2780,7 @@ var qrcode = function() {
     var q = new URLSearchParams(h.slice(1));
     history.replaceState(null, "", zpetAdresa());
     if (q.get("error") || q.get("error_code")) {
-      if (/otp_expired|expired|invalid/i.test((q.get("error_code") || "") + " " + (q.get("error_description") || ""))) throw err("auth", "Odkaz z e-mailu už vypršel nebo byl použitý. Zkus se přihlásit. Pro nové heslo klikni na „Zapomněl jsem heslo“ a pošli si nový odkaz.");
+      if (/otp_expired|expired|invalid/i.test((q.get("error_code") || "") + " " + (q.get("error_description") || ""))) throw err("auth", "Odkaz z e-mailu už vypršel nebo byl použitý. Zkus se přihlásit (pokud jsi účet už potvrdil, půjde to). Nepotvrzený účet: dej znovu „Vytvořit účet“ se stejným e-mailem a přijde nový odkaz. Pro nové heslo klikni na „Zapomněl jsem heslo“.");
       throw err("auth", "Odkaz z e-mailu nefungoval (" + (q.get("error_description") || q.get("error")) + "). Pošli si nový.");
     }
     var at = q.get("access_token");
@@ -5593,7 +5593,7 @@ var GlowPribeh = (function () {
     var heslem = async function (novy) {
       var st = $("lg-st2"), bi = $("lg-in"), bn = $("lg-new"); bi.disabled = bn.disabled = true; st.className = "note"; st.textContent = novy ? "Vytvářím účet…" : "Přihlašuji…";
       try { await K.prihlasitHeslem($("lg-em").value, $("lg-pw").value, novy); st.textContent = "Načítám…"; await nacti(); }
-      catch (er) { st.className = "badbox"; st.textContent = er.message; bi.disabled = bn.disabled = false; }
+      catch (er) { st.className = er.kod === "potvrd" ? "okbox" : "badbox"; st.textContent = er.message; bi.disabled = bn.disabled = false; }
     };
     $("lg-form").addEventListener("submit", function (e) { e.preventDefault(); heslem(false); });
     $("lg-new").addEventListener("click", function () {
